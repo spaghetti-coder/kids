@@ -4,11 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>C. 54 — La Peregrina (Nochebuena)</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#05070f}
   canvas{display:block;touch-action:none}
   #hud{position:fixed;left:14px;bottom:12px;color:#cfd8e8;font:12px/1.5 system-ui,sans-serif;opacity:.85;text-shadow:0 1px 2px #000;pointer-events:none;user-select:none}
   #err{position:fixed;left:14px;top:12px;color:#ff9a9a;font:12px/1.4 monospace;white-space:pre-wrap;text-shadow:0 1px 2px #000;max-width:90vw}
+  #modeBtn{position:fixed;right:14px;bottom:12px;color:#cfd8e8;font:13px/1.5 system-ui,sans-serif;background:rgba(10,14,26,.72);border:1px solid #3a4763;border-radius:7px;padding:7px 14px;cursor:pointer;text-shadow:0 1px 2px #000}
+  #modeBtn:hover{background:rgba(32,42,68,.85)}
+  #greet{position:fixed;left:0;right:0;top:26%;text-align:center;pointer-events:none;user-select:none;
+    font:400 clamp(36px,7vw,88px)/1.3 'Great Vibes',cursive;color:#ffe9b0;
+    text-shadow:0 0 18px rgba(255,170,70,.85),0 0 50px rgba(255,140,40,.4),0 2px 6px #000;
+    opacity:0;transition:opacity 1.5s}
+  #greet.show{opacity:1}
 </style>
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js" } }
@@ -16,6 +25,8 @@
 </head>
 <body>
 <div id="hud">ЛКМ / 1 палец — тянуть землю (вниз = вперёд, вбок = в сторону) &nbsp;·&nbsp; ПКМ / 2 пальца — вращение &nbsp;·&nbsp; колесо / pinch — приближение</div>
+<button id="modeBtn" type="button">Ручная прогулка</button>
+<div id="greet">С Рождеством, коротышки!</div>
 <div id="err"></div>
 <script type="module">
 import * as THREE from 'three';
@@ -1069,6 +1080,7 @@ function walkTo(g,x,y){
   camera.position.x=THREE.MathUtils.clamp(g.x-d.x*t,-9.5,9.5);
   camera.position.z=THREE.MathUtils.clamp(g.z-d.z*t,2,448)}
 canvas.addEventListener('pointerdown',e=>{
+  if(auto)return;
   canvas.setPointerCapture(e.pointerId);
   const mode=e.pointerType==='mouse'?(e.button===2?'look':'move'):'move';
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,mode,g:mode==='move'?grabGround(e.clientX,e.clientY):null});
@@ -1098,16 +1110,116 @@ function endPtr(e){  // any lift forces a clean re-seed of pinch/midpoint, and r
   for(const q of ptrs.values())if(q.mode==='move')q.g=grabGround(q.x,q.y)}
 canvas.addEventListener('pointerup',endPtr);
 canvas.addEventListener('pointercancel',endPtr);
-canvas.addEventListener('wheel',e=>{e.preventDefault();
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(auto)return;
   fov=THREE.MathUtils.clamp(fov+e.deltaY*0.03,25,75);camera.fov=fov;camera.updateProjectionMatrix()},{passive:false});
 
+/* ================= fireworks (auto-tour finale) ================= */
+// Additive spark bursts around the star, trand-only stream, no lights, no sound.
+const fw={list:[],t:0,next:0};
+// soft round spark sprite - raw Points squares read as confetti
+const tSpark=(()=>{const S=64,c=cv(S,S),g=c.getContext('2d');
+  const gr=g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.35,'rgba(255,255,255,.5)');
+  gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.fillRect(0,0,S,S);return tex(c)})()
+const FW_HUES=[0,.09,.25,.45,.62,.8];   // red, orange-gold, green, cyan, blue, magenta
+function fwKill(b){scene.remove(b.pts);b.pts.geometry.dispose();b.pts.material.dispose()}
+function fwClear(){for(const b of fw.list)fwKill(b);fw.list=[];fw.t=0;fw.next=0}
+function fwBurst(){
+  const bx=tR(-20,20),by=tR(18,40),bz=tR(464,495),n=80;
+  const pos=new Float32Array(n*3),vel=[],cols=new Float32Array(n*3);
+  const _c=new THREE.Color();   // every spark takes one of the vivid shell colors -> multicolor burst
+  for(let i=0;i<n;i++){pos[i*3]=bx;pos[i*3+1]=by;pos[i*3+2]=bz;
+    const a=trand()*6.283,u=trand()*2-1,r=Math.sqrt(1-u*u),sp=tR(5,12);
+    vel.push(new THREE.Vector3(Math.cos(a)*r*sp,u*sp,Math.sin(a)*r*sp));
+    _c.setHSL(FW_HUES[Math.floor(trand()*FW_HUES.length)],1,.55);
+    cols[i*3]=_c.r;cols[i*3+1]=_c.g;cols[i*3+2]=_c.b}
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.BufferAttribute(cols,3));
+  const mat=new THREE.PointsMaterial({vertexColors:true,map:tSpark,size:1,
+    transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+  const pts=new THREE.Points(geo,mat);scene.add(pts);
+  fw.list.push({pts,vel,t:0,life:2.2})}
+function fwStep(dt){
+  if((fw.t+=dt)>=fw.next){fw.t=0;fw.next=tR(0.7,1.2);fwBurst()}
+  for(let i=fw.list.length-1;i>=0;i--){const b=fw.list[i];b.t+=dt;
+    if(b.t>=b.life){fwKill(b);fw.list.splice(i,1);continue}
+    const p=b.pts.geometry.attributes.position;
+    for(let j=0;j<b.vel.length;j++){const v=b.vel[j];v.y-=3*dt;
+      p.array[j*3]+=v.x*dt;p.array[j*3+1]+=v.y*dt;p.array[j*3+2]+=v.z*dt}
+    p.needsUpdate=true;b.pts.material.opacity=1-b.t/b.life}}
+
+/* ================= mode + auto tour ================= */
+// Default mode: guided walk down the street; manual input is ignored while auto is on.
+let auto=true;
+const hudEl=document.getElementById('hud'),modeBtn=document.getElementById('modeBtn');
+const greetEl=document.getElementById('greet');
+const tour={ph:0,t:0,dur:1,yaw0:0,pit0:0,fov0:0,yaw1:0,pit1:0,fov1:0};
+// aim center = middle of the girls+tiger group; the tour stops 5 m before the point
+// where it would come abeam of the girls (z ~183.3)
+const GIRL=[6.2,1.2,184.1],SANTA=[-10.9,8.2,183.4],STAR=[0,11.8,460];
+const STOP_Z=173.3;
+const TREE_Z=445;   // 15 m before the tree trunk (z=460)
+
+// world yaw/pitch that point the camera at (x,y,z); same convention as rayDir
+function aimAt(x,y,z){
+  const dx=x-camera.position.x,dy=y-camera.position.y,dz=z-camera.position.z;
+  return{yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz))}}
+// ease the live pose to explicit targets, shortest way round the compass
+function easeTo(y1,p1,f1,dur){
+  tour.yaw0=yaw;tour.pit0=pitch;tour.fov0=fov;
+  let d=y1-yaw;d=((d+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
+  tour.yaw1=yaw+d;tour.pit1=p1;tour.fov1=f1;tour.t=0;tour.dur=dur}
+function aimStep(dt){
+  tour.t+=dt;const k=Math.min(1,tour.t/tour.dur),s=k*k*(3-2*k);   // smoothstep
+  yaw=tour.yaw0+(tour.yaw1-tour.yaw0)*s;
+  pitch=tour.pit0+(tour.pit1-tour.pit0)*s;
+  fov=tour.fov0+(tour.fov1-tour.fov0)*s;
+  camera.fov=fov;camera.updateProjectionMatrix();return k>=1}
+
+/* phases: 0 cruise -> 1 turn to the girls 1.5s -> 2 zoom 25 1s -> 3 hold 3s ->
+   4 turn to Santa 1s (zoom kept) -> 5 hold 5s -> 6 release forward+normal zoom 1s ->
+   7 cruise to the tree -> 8 aim star 0.5s -> 9 final hold + fireworks */
+function tourStep(dt){
+  switch(tour.ph){
+    case 0:
+      camera.position.z=Math.min(STOP_Z,camera.position.z+6*dt);
+      if(camera.position.z>=STOP_Z){const a=aimAt(GIRL[0],GIRL[1],GIRL[2]);easeTo(a.yaw,a.pitch,fov,1.5);tour.ph=1}
+      break;
+    case 1: if(aimStep(dt)){easeTo(yaw,pitch,25,1);tour.ph=2} break;
+    case 2: if(aimStep(dt)){tour.ph=3;tour.t=0} break;
+    case 3: if((tour.t+=dt)>=3){const a=aimAt(SANTA[0],SANTA[1],SANTA[2]);easeTo(a.yaw,a.pitch,25,1);tour.ph=4} break;
+    case 4: if(aimStep(dt)){tour.ph=5;tour.t=0} break;
+    case 5: if((tour.t+=dt)>=5){easeTo(Math.PI,-0.02,60,1);tour.ph=6} break;
+    case 6: if(aimStep(dt))tour.ph=7; break;
+    case 7:
+      camera.position.z=Math.min(TREE_Z,camera.position.z+6*dt);
+      if(camera.position.z>=TREE_Z){const a=aimAt(STAR[0],STAR[1],STAR[2]);easeTo(a.yaw,a.pitch,fov,0.5);tour.ph=8}
+      break;
+    case 8: if(aimStep(dt)){tour.ph=9;fw.t=0;fw.next=0} break;
+    case 9: if((tour.t+=dt)>=3)greetEl.classList.add('show'); break;
+  }
+}
+
+// every mode switch restarts the run from the street entrance
+function resetCam(){
+  camera.position.set(0,1.7,8);yaw=Math.PI;pitch=-0.02;fov=60;
+  camera.fov=fov;camera.updateProjectionMatrix();
+  tour.ph=0;tour.t=0;fwClear();greetEl.classList.remove('show');
+  ptrs.clear();pinchD=0;prevMid=null;
+  modeBtn.textContent=auto?'Прогулка':'Авто-тур';
+  hudEl.style.display=auto?'none':''}
+modeBtn.addEventListener('click',()=>{auto=!auto;resetCam()});
+
 /* ================= sim hooks + loop ================= */
-camera.position.set(0,1.7,8);
+resetCam();
 let lastPool=-1;
 let acc=0,frames=0,fps=0,lastT=performance.now();
 renderer.setAnimationLoop(now=>{
   const dt=Math.min(0.05,(now-lastT)/1000);lastT=now;
   frames++;acc+=dt;if(acc>0.5){fps=Math.round(frames/acc);frames=0;acc=0}
+  if(auto){tourStep(dt);if(tour.ph===9)fwStep(dt)}
   camera.rotation.order='YXZ';
   camera.rotation.y=yaw;camera.rotation.x=pitch;camera.rotation.z=0;
   // garland + tree lights twinkle
@@ -1133,7 +1245,19 @@ window.__sim={
   look(y,p){yaw=y;pitch=THREE.MathUtils.clamp(p,-0.5,1.3)},
   project(x,y,z){camera.updateMatrixWorld();const v=new THREE.Vector3(x,y,z).project(camera);
     return{x:(v.x+1)/2*canvas.clientWidth,y:(1-v.y)/2*canvas.clientHeight}},
-  zoom(v){fov=THREE.MathUtils.clamp(v,25,75);camera.fov=fov;camera.updateProjectionMatrix()}};
+  zoom(v){fov=THREE.MathUtils.clamp(v,25,75);camera.fov=fov;camera.updateProjectionMatrix()},
+  // dev hook: jump the auto tour to a phase (0 = restart), for scene checks
+  setTour(n){fwClear();camera.position.set(0,1.7,n<7?STOP_Z:TREE_Z);tour.ph=n;tour.t=0;
+    const pose=(p,f)=>{const a=aimAt(p[0],p[1],p[2]);yaw=a.yaw;pitch=a.pitch;
+      fov=f;camera.fov=f;camera.updateProjectionMatrix()};
+    if(n<=1||n===7){yaw=Math.PI;pitch=-0.02;fov=60;camera.fov=60;camera.updateProjectionMatrix();
+      if(n===1){const a=aimAt(GIRL[0],GIRL[1],GIRL[2]);easeTo(a.yaw,a.pitch,60,1.5)}}
+    else if(n===2){pose(GIRL,60);easeTo(yaw,pitch,25,1)}
+    else if(n===3)pose(GIRL,25);
+    else if(n===4){pose(GIRL,25);const a=aimAt(SANTA[0],SANTA[1],SANTA[2]);easeTo(a.yaw,a.pitch,25,1)}
+    else if(n===5)pose(SANTA,25);
+    else if(n===6){pose(SANTA,25);easeTo(Math.PI,-0.02,60,1)}
+    else pose(STAR,60)}};
 </script>
 </body>
 </html>
