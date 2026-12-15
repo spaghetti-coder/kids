@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>C. 54 — La Peregrina (night)</title>
+<title>C. 54 — La Peregrina (Nochebuena)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#05070f}
   canvas{display:block;touch-action:none}
@@ -93,6 +93,10 @@ function skyC(){const W=2048,H=1024,c=cv(W,H),g=c.getContext('2d');
   const gr=g.createLinearGradient(0,0,0,H);
   gr.addColorStop(0,'#04060d');gr.addColorStop(.45,'#0a1020');gr.addColorStop(.6,'#131c31');gr.addColorStop(1,'#0d1524');
   g.fillStyle=gr;g.fillRect(0,0,W,H);
+  // warm city glow at the horizon on christmas eve
+  for(const x of[400,1450]){const hg=g.createRadialGradient(x,560,0,x,560,270);
+    hg.addColorStop(0,'rgba(255,140,60,.16)');hg.addColorStop(1,'rgba(255,140,60,0)');
+    g.fillStyle=hg;g.fillRect(x-270,290,540,270)}
   for(let i=0;i<1000;i++){const x=trand()*W,y=trand()*600,a=trand();
     g.fillStyle=`rgba(255,255,255,${(a*0.9*(1-y/650)).toFixed(2)})`;g.fillRect(x,y,a>.93?2:1,a>.93?2:1)}
   for(let i=0;i<26;i++){const x=trand()*W,y=trand()*450,gr2=g.createRadialGradient(x,y,0,x,y,4);
@@ -217,6 +221,20 @@ function bannerC(){const c=cv(360,80),g=c.getContext('2d');
   g.fillStyle=gr;g.fillRect(0,0,360,80);
   g.fillStyle='#fff';g.font='bold 30px Arial';g.textAlign='center';g.textBaseline='middle';
   g.fillText('SERVIMAS · repuestos',180,40);return c}
+function navBannerC(){const c=cv(420,100),g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,420,0);gr.addColorStop(0,'#14421f');gr.addColorStop(.5,'#8f1420');gr.addColorStop(1,'#14421f');
+  g.fillStyle=gr;g.fillRect(0,0,420,100);
+  g.strokeStyle='#f2c230';g.lineWidth=5;g.strokeRect(6,6,408,88);
+  g.fillStyle='#ffe9b0';g.font='bold 40px Georgia';g.textAlign='center';g.textBaseline='middle';
+  g.fillText('FELIZ NAVIDAD',210,52);return c}
+function starC(){const S=256,c=cv(S,S),g=c.getContext('2d');
+  const gr=g.createRadialGradient(128,128,2,128,128,120);
+  gr.addColorStop(0,'rgba(255,246,210,1)');gr.addColorStop(.3,'rgba(255,214,120,.4)');gr.addColorStop(1,'rgba(255,180,80,0)');
+  g.fillStyle=gr;g.fillRect(0,0,S,S);
+  g.fillStyle='rgba(255,248,220,1)';g.beginPath();
+  for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?22:70;
+    const x=128+Math.cos(a)*r,y=128+Math.sin(a)*r;i?g.lineTo(x,y):g.moveTo(x,y)}
+  g.closePath();g.fill();return c}
 
 const tStucco=tex(stuccoC());
 const tRoof=tex(roofC());
@@ -235,11 +253,11 @@ const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.18;
+renderer.toneMappingExposure=1.26;
 document.body.appendChild(renderer.domElement);
 
 const scene=new THREE.Scene();
-scene.fog=new THREE.FogExp2(0x0c1424,0.0055);
+scene.fog=new THREE.FogExp2(0x121424,0.0055);
 const skyT=tex(skyC());skyT.mapping=THREE.EquirectangularReflectionMapping;scene.background=skyT;
 
 const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.1,700);
@@ -281,6 +299,17 @@ const M={
   wire:new THREE.MeshBasicMaterial({color:0x0a0a0c}),
   lamp:new THREE.MeshBasicMaterial({color:0xffe0b0}),
   decal:new THREE.MeshBasicMaterial({map:tex(decalC()),blending:THREE.AdditiveBlending,transparent:true,opacity:.62,depthWrite:false}),
+  pine:new THREE.MeshStandardMaterial({map:tex(stuccoC(),2,2),color:0x1c3f1c,roughness:1}),
+  star:new THREE.MeshBasicMaterial({map:tex(starC()),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}),
+  bulb:new THREE.MeshBasicMaterial({color:0xffffff}),   // tinted per-instance via instanceColor
+  fig:new THREE.MeshStandardMaterial({color:0x33281f,roughness:1}),
+  hay:new THREE.MeshStandardMaterial({color:0xb9963f,roughness:1}),
+  cloth:new THREE.MeshStandardMaterial({color:0x41609a,roughness:1}),
+  pot:new THREE.MeshStandardMaterial({color:0xa85a32,roughness:1}),
+  bract:new THREE.MeshStandardMaterial({color:0xc0181f,roughness:.9}),
+  leafG:new THREE.MeshStandardMaterial({color:0x23501f,roughness:1}),
+  orn:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35,metalness:.5}),
+  gift:new THREE.MeshStandardMaterial({color:0xd9b23a,roughness:.4,metalness:.3}),
 };
 
 /* ================= geometry helpers ================= */
@@ -364,7 +393,7 @@ function flatPlaneX(y,x0,x1,z0,z1,mat,tile){ // horizontal plane spanning x0..x1
 const winM=[],litM=[],doorM=[],barsM=[],barsTealM=[];
 function put(x,y,zc,w,h,side){dummy.position.set(x,y,zc);dummy.rotation.set(0,side>0?-Math.PI/2:Math.PI/2,0);dummy.scale.set(w,h,1);dummy.updateMatrix()}
 // facade-mounted openings sit 0.03 proud of the facade plane; doorAt is for anything mounted on a wall
-function win(y,zc,w,h,side,litChance=0.16){put(side*(FACE-0.03),y,zc,w,h,side);(rand()<litChance?litM:winM).push(dummy.matrix.clone())}
+function win(y,zc,w,h,side,litChance=0.45){put(side*(FACE-0.03),y,zc,w,h,side);(rand()<litChance?litM:winM).push(dummy.matrix.clone())}
 function door(y,zc,w,h,side){put(side*(FACE-0.03),y+h/2,zc,w,h,side);doorM.push(dummy.matrix.clone())}
 function doorAt(x,y,zc,w,h,side){put(x,y+h/2,zc,w,h,side);doorM.push(dummy.matrix.clone())}
 function bars(x,z0,z1,y,h,mat,step=.24){for(let z=z0+.12;z<z1;){dummy.position.set(x,y,z);dummy.rotation.set(0,0,0);dummy.scale.set(.05,h,.05);dummy.updateMatrix();(mat==='teal'?barsTealM:barsM).push(dummy.matrix.clone());z+=step}}
@@ -687,11 +716,107 @@ mango(222,-1,12.6);mango(152,-1,13.2);mango(64,1,13);
 for(const[z,s]of[[214,1],[240,-1]]){ // shrubs near bus stops / pins
   const sh=new THREE.Mesh(new THREE.SphereGeometry(0.8,8,6),M.hedge);sh.position.set(s*12.2,0.55,z);sh.scale.y=0.8;addM(sh)}
 
+/* ================= christmas ================= */
+const treeBulbM=[],treeXf=[],ornM=[],ornC=[];
+/* rustic shed + figures: hay manger, Maria, Jose, ox, the three magi, a small light */
+function nacimiento(z,side,xo){
+  const x=side*xo;
+  for(const dz of[-1.2,1.2])box(0.12,1.15,0.12,M.fig,x,z+dz,0.15);
+  box(0.9,0.07,2.9,M.corr(0x5c4634),x,z,1.3);
+  box(0.6,0.25,1.1,M.hay,x,z,0.15);
+  const baby=new THREE.Mesh(new THREE.SphereGeometry(0.1,8,6),M.cloth);
+  baby.position.set(x,0.45,z);baby.scale.set(1,0.8,2.1);addM(baby);
+  const maria=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.22,0.55,7),M.cloth);
+  maria.position.set(x,0.43,z-0.8);addM(maria);
+  const jose=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.24,0.9,7),M.fig);
+  jose.position.set(x+0.5,0.6,z+1.2);addM(jose);
+  const ox=new THREE.Mesh(new THREE.SphereGeometry(0.17,8,6),M.fig);
+  ox.position.set(x-0.45,0.45,z+0.9);ox.scale.set(1,0.9,1.8);addM(ox);
+  for(let i=0;i<3;i++){const k=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.16,0.5,6),
+    new THREE.MeshStandardMaterial({color:[0xa3352b,0xc9a227,0x5a4a8a][i],roughness:1}));
+    k.position.set(x+(i-1)*0.42,0.4,z-1.7);addM(k)}
+  const lt=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,5),M.lamp);
+  lt.position.set(x,1.2,z);addM(lt);
+}
+const poGeo=new THREE.SphereGeometry(1,8,6);
+function poinsettia(z,side,xo){
+  const x=side*xo;
+  box(0.42,0.42,0.42,M.pot,x,z,0.15);
+  for(let i=0;i<6;i++){const a=i/6*Math.PI*2;
+    const l=new THREE.Mesh(poGeo,M.leafG);
+    l.position.set(x+Math.cos(a)*0.17,0.7,z+Math.sin(a)*0.17);l.scale.set(0.26,0.08,0.13);l.rotation.y=-a;addM(l)}
+  for(let i=0;i<5;i++){const a=i/5*Math.PI*2+0.6;
+    const b=new THREE.Mesh(poGeo,M.bract);
+    b.position.set(x+Math.cos(a)*0.09,0.8,z+Math.sin(a)*0.09);b.scale.set(0.2,0.07,0.1);b.rotation.y=-a;addM(b)}
+}
+nacimiento(24,1,9.4);nacimiento(182,-1,9.4);nacimiento(250,1,9.4);
+for(const[z,s]of[[8,-1],[15,-1],[360,1],[366,1],[420.5,1],[423.5,1],[361,-1],[369,-1],[345,-1]])poinsettia(z,s,9.3);
+// facades chosen clear of existing signs/awnings
+sign(navBannerC,3.4,0.8,-10.75,3.9,11.5,-1);
+sign(navBannerC,3.4,0.8,10.75,3.2,378,1);
+sign(navBannerC,3.4,0.8,-10.75,6.4,181,-1);
+// farolitos: catenary spans wall-to-wall, warm bulbs twinkle via instanceColor.
+// trand (not rand) - garland look never shifts the lot layout stream.
+const bulbXf=[],bulbMat=[];
+const bulbCols=[new THREE.Color(0xffd27a),new THREE.Color(0xffb257),new THREE.Color(0xffe6b0)];
+for(const z of[30,55,80,97,137,162,187,240,265,290,347,372,397,422]){
+  const curve=new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-10.7,5.2,z),new THREE.Vector3(0,2.9,z),new THREE.Vector3(10.7,5.2,z));
+  addM(new THREE.Mesh(new THREE.TubeGeometry(curve,8,0.03,4,false),M.wire));
+  for(let i=1;i<20;i++){const p=curve.getPoint(i/20);
+    dummy.position.set(p.x,p.y-0.14,z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
+    bulbMat.push(dummy.matrix.clone());
+    bulbXf.push({ph:trand()*6.283,f:0.8+trand()*1.4,c:bulbCols[Math.floor(trand()*bulbCols.length)]})}
+}
+/* --- main tree: focal point at the far end of the street (Av.45C) --- */
+function present(x,z,w,h,d,col){
+  box(w,h,d,new THREE.MeshStandardMaterial({color:col,roughness:.55}),x,z,0.57);
+  box(w+0.05,h+0.05,0.16,M.gift,x,z,0.57);
+  box(0.16,h+0.05,d+0.05,M.gift,x,z,0.57)}
+function bigTree(z){
+  const y0=1.4,CH=2.2,STEP=CH*0.62,NL=6,top=y0+(NL-1)*STEP+CH;
+  const env=y=>Math.max(0.15,5.2-(y-y0)*0.8/STEP);   // branch silhouette radius at height y
+  const ring=new THREE.Mesh(new THREE.CylinderGeometry(6.2,6.6,0.5,28),M.pot);
+  ring.position.set(0,0.25,z);addM(ring);
+  const soil=new THREE.Mesh(new THREE.CylinderGeometry(6.1,6.1,0.14,28),M.hedge);
+  soil.position.set(0,0.52,z);addM(soil);
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.6,1.6,8),M.trunk);
+  trunk.position.set(0,1.05,z);addM(trunk);
+  for(let i=0;i<NL;i++){
+    const c=new THREE.Mesh(new THREE.ConeGeometry(5.2-i*0.8,CH,12),M.pine);
+    c.position.set(0,y0+i*STEP+CH/2,z);c.rotation.y=i*0.4;addM(c)}
+  for(let i=0;i<150;i++){const t=i/150;   // spiral light garland
+    const y=y0+0.3+t*(top-y0-0.8),r=env(y)+0.08,a=t*Math.PI*2*10;
+    dummy.position.set(Math.cos(a)*r,y,z+Math.sin(a)*r);
+    dummy.rotation.set(0,0,0);dummy.scale.set(1.6,1.6,1.6);dummy.updateMatrix();
+    treeBulbM.push(dummy.matrix.clone());
+    treeXf.push({ph:trand()*6.283,f:0.8+trand()*1.4,c:bulbCols[Math.floor(trand()*bulbCols.length)]})}
+  for(let i=0;i<90;i++){                   // baubles
+    const y=y0+0.5+trand()*(top-y0-1.3),a=trand()*6.283,r=env(y)*0.88;
+    dummy.position.set(Math.cos(a)*r,y,z+Math.sin(a)*r);
+    dummy.rotation.set(0,0,0);const s=0.09+trand()*0.07;dummy.scale.set(s,s,s);dummy.updateMatrix();
+    ornM.push(dummy.matrix.clone());
+    ornC.push([0xc8161d,0xc9a227,0xe8e4da][Math.floor(trand()*3)])}
+  for(const ry of[0,Math.PI/2]){const s=new THREE.Mesh(new THREE.PlaneGeometry(3.2,3.2),M.star);
+    s.position.set(0,top+1.4,z);s.rotation.y=ry;addM(s)}
+  const tl=new THREE.PointLight(0xffc877,130,45,1.6);tl.position.set(0,top-3,z);scene.add(tl);
+  present(2.6,z+2.2,1.4,1.2,1.3,0xb01f28);present(-2.8,z+1.4,1.1,0.9,1.1,0x1f5a3a);
+  present(0.4,z-3.1,1.6,1.0,1.2,0x8a6a1f);present(-1.7,z-2.5,0.9,0.8,0.9,0x2f4d8a);
+}
+bigTree(460);
+const _bc=new THREE.Color();
+
 /* ================= instanced meshes ================= */
 function inst(geo,mat,arr){const im=new THREE.InstancedMesh(geo,mat,arr.length);
   arr.forEach((m,i)=>im.setMatrixAt(i,m));im.instanceMatrix.needsUpdate=true;addM(im);return im}
 inst(winGeo,M.win,winM);
 inst(winGeo,M.winLit,litM);
+const bulbGeo=new THREE.SphereGeometry(0.09,6,5);
+const bulbMesh=inst(bulbGeo,M.bulb,bulbMat);
+const treeBulbMesh=inst(bulbGeo,M.bulb,treeBulbM);
+const ornMesh=inst(new THREE.SphereGeometry(1,8,6),M.orn,ornM);
+ornC.forEach((c,i)=>ornMesh.setColorAt(i,new THREE.Color(c)));
+ornMesh.instanceColor.needsUpdate=true;
 inst(doorGeo,M.door,doorM);
 inst(barGeo,M.bars,barsM);
 inst(barGeo,M.barsTeal,barsTealM);
@@ -776,6 +901,12 @@ renderer.setAnimationLoop(now=>{
   frames++;acc+=dt;if(acc>0.5){fps=Math.round(frames/acc);frames=0;acc=0}
   camera.rotation.order='YXZ';
   camera.rotation.y=yaw;camera.rotation.x=pitch;camera.rotation.z=0;
+  // garland + tree lights twinkle
+  const tt=now*0.001;
+  for(const[mesh,xf]of[[bulbMesh,bulbXf],[treeBulbMesh,treeXf]]){
+    for(let i=0;i<xf.length;i++){const b=xf[i];
+      mesh.setColorAt(i,_bc.copy(b.c).multiplyScalar(0.72+0.28*Math.sin(tt*b.f+b.ph)))}
+    mesh.instanceColor.needsUpdate=true}
   // point-light pool -> 6 nearest lamps
   const idx=lampPos.map(([z])=>z).map((z,i)=>[Math.abs(camera.position.z-z),i]).sort((a,b)=>a[0]-b[0]).slice(0,6).map(x=>x[1]).join(',');
   if(idx!==lastPool){lastPool=idx;const list=idx.split(',').map(Number);
