@@ -781,6 +781,189 @@ for(const[zo,ph]of[[-0.22,0],[0.22,1.7]]){
   const boot=new THREE.Mesh(new THREE.SphereGeometry(0.17,10,8),bootMat);
   boot.position.set(0.14,0.95,0);boot.scale.set(1.5,1,1.1);hip.add(boot);
   santaLegs.push({hip,ph})}
+/* --- Tiger walkers: two girls + a shocked tiger at the roadway edge across from Santa ---
+   Static primitives; faces oversized so the shock reads from street level.
+   trand (decorative jitter) only — the layout rand stream stays untouched. */
+function tigerC(){const S=256,c=cv(S,S),g=c.getContext('2d');
+  g.fillStyle='#d97e2e';g.fillRect(0,0,S,S);
+  for(let i=0;i<500;i++){g.fillStyle=`rgba(${180+trand()*45|0},${95+trand()*45|0},40,${trand()*0.1})`;
+    g.fillRect(trand()*S,trand()*S,tR(3,10),tR(2,5))}
+  let y=-10;                                                              // wavy body-axis rings
+  while(y<S){const h=tR(9,17);g.fillStyle='#18130f';g.beginPath();g.moveTo(-4,y);
+    for(let x=0;x<=S;x+=32)g.lineTo(x,y+tR(-7,7));
+    g.lineTo(S+4,y+h);for(let x=S;x>=0;x-=32)g.lineTo(x,y+h+tR(-7,7));g.closePath();g.fill();
+    y+=h+tR(20,34)}
+  return c}
+const tTiger=tex(tigerC());
+const Mfur=new THREE.MeshStandardMaterial({map:tTiger,roughness:1});
+const Morange=new THREE.MeshStandardMaterial({color:0xd97e2e,roughness:1});
+const Mblack=new THREE.MeshStandardMaterial({color:0x18130f,roughness:1});
+const Mcream=new THREE.MeshStandardMaterial({color:0xe8e2d4,roughness:1});
+const Mwhisk=new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:1});
+const Mskin=new THREE.MeshStandardMaterial({color:0xf0c7a0,roughness:1});   // fair
+const MhairA=new THREE.MeshStandardMaterial({color:0x9a7442,roughness:1});   // русые
+const MhairB=new THREE.MeshStandardMaterial({color:0xe3c065,roughness:1});   // светлые
+const MdressA=new THREE.MeshStandardMaterial({color:0x2f6a44,roughness:1});
+const MdressB=new THREE.MeshStandardMaterial({color:0xb03a44,roughness:1});
+const Mbelt=new THREE.MeshStandardMaterial({color:0x1f3a28,roughness:1});
+const MEW=new THREE.MeshBasicMaterial({color:0xf2efe6});
+const MEia=new THREE.MeshBasicMaterial({color:0x4a2f18});
+const MEib=new THREE.MeshBasicMaterial({color:0x3a6a9a});
+const MEp=new THREE.MeshBasicMaterial({color:0x0a0a0c});
+const Mmouth=new THREE.MeshStandardMaterial({color:0x2a0d12,roughness:1});
+const Mtongue=new THREE.MeshStandardMaterial({color:0xc86070,roughness:1});
+const Mfang=new THREE.MeshStandardMaterial({color:0xefe8d8,roughness:.6});
+const Mcollar=new THREE.MeshStandardMaterial({color:0x8a1f1f,roughness:.8});
+const Mleash=new THREE.MeshStandardMaterial({color:0x7a2a1e,roughness:.9});
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+// limb cylinder between two points
+function seg(a,b,r,mat){const d=new THREE.Vector3().subVectors(b,a);
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),7),mat);
+  m.position.copy(a).addScaledVector(d,0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m}
+/* Each character: built facing +z in local coords, head on a tilt-up sub-group;
+   world rotation.y=-PI/2 maps local +z to -x — straight at Santa's window. */
+function girlOlder(){   // 13 y.o., 1.57 m: leash in one hand, other holds her sister's
+  const g=new THREE.Group();
+  const A=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
+  for(const s of[-1,1]){
+    g.add(seg(V3(0.07*s,0.10,0),V3(0.07*s,0.50,0),0.05,Mskin));          // shin
+    g.add(seg(V3(0.07*s,0.48,0),V3(0.07*s,0.82,0),0.065,Mskin));         // thigh
+    A(new THREE.CylinderGeometry(0.056,0.056,0.09,8),cuffMat,0.07*s,0.15,0);
+    A(new THREE.SphereGeometry(0.085,9,7),bootMat,0.07*s,0.05,0.035).scale.set(1,0.55,1.5);
+  }
+  A(new THREE.CylinderGeometry(0.14,0.27,0.46,12),MdressA,0,0.855,0);    // skirt
+  A(new THREE.CylinderGeometry(0.13,0.115,0.30,12),MdressA,0,1.15,0);    // bodice
+  A(new THREE.CylinderGeometry(0.138,0.138,0.05,12),Mbelt,0,1.055,0);    // belt
+  A(new THREE.TorusGeometry(0.065,0.02,6,12),cuffMat,0,1.295,0).rotation.x=Math.PI/2;
+  A(new THREE.CylinderGeometry(0.042,0.05,0.10,8),Mskin,0,1.33,0);       // neck
+  A(new THREE.SphereGeometry(0.062,8,6),MdressA,-0.145,1.27,0);          // sleeves
+  A(new THREE.SphereGeometry(0.062,8,6),MdressA,0.145,1.27,0);
+  g.add(seg(V3(-0.145,1.27,0),V3(-0.20,1.12,0.14),0.042,Mskin));         // leash arm
+  g.add(seg(V3(-0.20,1.12,0.14),V3(-0.26,0.97,0.30),0.036,Mskin));
+  A(new THREE.SphereGeometry(0.05,8,6),Mskin,-0.265,0.955,0.315);
+  g.add(seg(V3(0.145,1.27,0),V3(0.24,1.10,-0.01),0.042,Mskin));          // sister arm
+  g.add(seg(V3(0.24,1.10,-0.01),V3(0.335,0.955,0),0.036,Mskin));
+  A(new THREE.SphereGeometry(0.05,8,6),Mskin,0.345,0.945,0.005);
+  const hd=new THREE.Group();hd.position.set(0,1.30,0);hd.rotation.x=-0.35;g.add(hd);
+  const H=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);hd.add(m);return m};
+  H(new THREE.SphereGeometry(0.105,12,10),Mskin,0,0.135,0);
+  H(new THREE.SphereGeometry(0.115,12,9,0,6.283,0,1.3),MhairA,0,0.135,0);
+  // long straight hair down the back, ending just above the belt (abs y ~1.10)
+  H(new THREE.SphereGeometry(0.1,10,8),MhairA,0,0.015,-0.085).scale.set(0.95,2.15,0.38);
+  for(const x of[-0.055,0,0.055])H(new THREE.BoxGeometry(0.014,0.4,0.012),MhairA,x,0.03,-0.128);
+  H(new THREE.BoxGeometry(0.13,0.05,0.03),MhairA,0,0.225,0.083).rotation.x=0.3;  // fringe
+  for(const s of[-1,1]){
+    H(new THREE.SphereGeometry(0.036,10,8),MEW,0.046*s,0.15,0.082);      // bulging eyes
+    H(new THREE.SphereGeometry(0.017,8,6),MEia,0.047*s,0.152,0.111);
+    H(new THREE.SphereGeometry(0.008,6,5),MEp,0.048*s,0.153,0.121);
+    H(new THREE.BoxGeometry(0.05,0.008,0.014),MhairA,0.046*s,0.195,0.083).rotation.z=-0.3*s;
+  }
+  H(new THREE.SphereGeometry(0.012,6,5),Mskin,0,0.128,0.104);             // nose
+  H(new THREE.SphereGeometry(0.02,8,6),Mmouth,0,0.082,0.09).scale.set(1,1.4,0.5);
+  return g}
+function girlLittle(){  // 6 y.o., 1.10 m: one hand clasped up, one pressed to her chest
+  const g=new THREE.Group();
+  const A=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
+  for(const s of[-1,1]){
+    g.add(seg(V3(0.055*s,0.09,0),V3(0.055*s,0.33,0),0.042,Mskin));
+    g.add(seg(V3(0.055*s,0.31,0),V3(0.055*s,0.53,0),0.055,Mskin));
+    A(new THREE.CylinderGeometry(0.048,0.048,0.08,8),cuffMat,0.055*s,0.135,0);
+    A(new THREE.SphereGeometry(0.075,9,7),bootMat,0.055*s,0.045,0.03).scale.set(1,0.55,1.4);
+  }
+  A(new THREE.CylinderGeometry(0.095,0.20,0.44,12),MdressB,0,0.63,0);    // dress
+  A(new THREE.TorusGeometry(0.19,0.028,6,14),cuffMat,0,0.425,0).rotation.x=Math.PI/2;
+  A(new THREE.CylinderGeometry(0.04,0.046,0.08,8),Mskin,0,0.87,0);
+  A(new THREE.SphereGeometry(0.05,8,6),MdressB,-0.105,0.82,0);
+  A(new THREE.SphereGeometry(0.05,8,6),MdressB,0.105,0.82,0);
+  g.add(seg(V3(-0.105,0.82,0),V3(-0.21,0.88,0.01),0.035,Mskin));         // arm up to sister
+  g.add(seg(V3(-0.21,0.88,0.01),V3(-0.30,0.97,0),0.03,Mskin));
+  A(new THREE.SphereGeometry(0.045,8,6),Mskin,-0.31,0.985,0);
+  g.add(seg(V3(0.105,0.82,0),V3(0.16,0.68,0.05),0.035,Mskin));           // arm to chest
+  g.add(seg(V3(0.16,0.68,0.05),V3(0.07,0.73,0.13),0.03,Mskin));
+  A(new THREE.SphereGeometry(0.045,8,6),Mskin,0.06,0.74,0.145);
+  const hd=new THREE.Group();hd.position.set(0,0.86,0);hd.rotation.x=-0.38;g.add(hd);
+  const H=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);hd.add(m);return m};
+  H(new THREE.SphereGeometry(0.1,12,10),Mskin,0,0.12,0);
+  H(new THREE.SphereGeometry(0.106,12,8,0,6.283,0,1.0),MhairB,0,0.12,0);  // crown cap only
+  // shoulder-length tight curls around back/sides, front cone kept open = clear face
+  for(const[cy,cr,n,gap]of[[0.175,0.082,6,1.05],[0.075,0.112,8,1.15],[-0.01,0.118,7,1.0]])
+    for(let i=0;i<n;i++){const a=gap+(i+0.5)/n*(6.283-2*gap);
+      H(new THREE.SphereGeometry(0.045+trand()*0.014,8,6),MhairB,Math.sin(a)*cr,cy,Math.cos(a)*cr)}
+  for(const s of[-1,1]){
+    H(new THREE.SphereGeometry(0.038,10,8),MEW,0.042*s,0.125,0.075);
+    H(new THREE.SphereGeometry(0.018,8,6),MEib,0.043*s,0.127,0.106);
+    H(new THREE.SphereGeometry(0.008,6,5),MEp,0.044*s,0.128,0.117);
+    H(new THREE.BoxGeometry(0.045,0.008,0.014),MhairB,0.042*s,0.178,0.078).rotation.z=-0.3*s;
+  }
+  H(new THREE.SphereGeometry(0.011,6,5),Mskin,0,0.115,0.098);
+  H(new THREE.SphereGeometry(0.021,8,6),Mmouth,0,0.055,0.083).scale.set(1.1,1.5,0.5);
+  return g}
+function tigerBuild(){  // adult tiger ~2.5 m, ~1.1 m shoulder, frozen mid-stare, tail up
+  const g=new THREE.Group();
+  const A=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
+  // ellipsoid with poles along the spine, so the stripe texture rings the body like a real cat
+  const EL=(mat,x,y,z,wd,ln,ht)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,10),mat);
+    m.rotation.x=Math.PI/2;m.scale.set(wd,ln,ht);m.position.set(x,y,z);g.add(m);return m};
+  // torso: deep chest, high withers, tucked waist, powerful haunches — no cylinder sausage
+  A(new THREE.CylinderGeometry(0.4,0.28,1.1,14),Mfur,0,0.8,0.15).rotation.x=Math.PI/2;
+  EL(Mfur,0,0.8,0.68,0.41,0.42,0.44);                                    // chest
+  EL(Mfur,0,1.0,0.34,0.4,0.33,0.26);                                     // withers
+  EL(Mfur,0.2,0.78,-0.62,0.24,0.42,0.44);EL(Mfur,-0.2,0.78,-0.62,0.24,0.42,0.44);  // thighs
+  EL(Mfur,0,0.92,-0.72,0.33,0.3,0.25);                                   // rump
+  g.add(seg(V3(0,0.95,0.72),V3(0,1.08,0.92),0.3,Morange));                // neck
+  for(const[a,b,c]of[[[0.23,0.82,0.55],[0.25,0.42,0.62],[0.25,0.10,0.55]],
+                     [[-0.23,0.82,0.55],[-0.25,0.42,0.62],[-0.25,0.10,0.55]],
+                     [[0.27,0.68,-0.68],[0.3,0.42,-0.8],[0.29,0.10,-0.58]],
+                     [[-0.27,0.68,-0.68],[-0.3,0.42,-0.8],[-0.29,0.10,-0.58]]]){
+    g.add(seg(V3(...a),V3(...b),0.09,Mfur));g.add(seg(V3(...b),V3(...c),0.07,Mfur));
+    A(new THREE.SphereGeometry(0.1,9,7),Morange,c[0],0.055,c[2]+0.03).scale.set(0.9,0.5,1.35);
+  }
+  // startled flicked-up tail: alternating rings, black tip
+  const tp=new THREE.QuadraticBezierCurve3(V3(0,0.95,-0.9),V3(0,0.5,-1.32),V3(0,1.3,-1.24)).getPoints(7);
+  for(let i=0;i<7;i++)g.add(seg(tp[i],tp[i+1],0.055-0.004*i,(i===6||i%2===0)?Mblack:Morange));
+  A(new THREE.TorusGeometry(0.32,0.05,8,18),Mcollar,0,1.02,0.86).rotation.x=-0.55;
+  A(new THREE.BoxGeometry(0.06,0.09,0.015),M.gift,0,0.74,0.9);           // collar tag
+  const hd=new THREE.Group();hd.position.set(0,1.0,0.78);hd.rotation.x=-0.38;g.add(hd);
+  const H=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);hd.add(m);return m};
+  H(new THREE.SphereGeometry(0.27,12,10),Morange,0,0.08,0.3).scale.set(1.08,1,1);      // broad skull
+  H(new THREE.SphereGeometry(0.125,10,8),Morange,0,0.175,0.36);                        // brow ridge
+  H(new THREE.SphereGeometry(0.1,10,8),Morange,0,0.05,0.47);                           // nose bridge
+  // upper lip = twin whisker pads, nose sits between them
+  H(new THREE.SphereGeometry(0.11,10,8),Mcream,0.075,-0.03,0.58);
+  H(new THREE.SphereGeometry(0.11,10,8),Mcream,-0.075,-0.03,0.58);
+  H(new THREE.SphereGeometry(0.05,8,6),Mblack,0,0.055,0.68).scale.set(1.25,0.85,0.8);  // nose, frontmost
+  // shocked gape directly under the nose, chin attached to its lower edge
+  H(new THREE.SphereGeometry(0.09,10,8),Mmouth,0,-0.13,0.62).scale.set(1.05,1.5,0.9);
+  H(new THREE.SphereGeometry(0.07,10,8),Morange,0,-0.26,0.6).scale.set(1,0.6,0.9);     // chin
+  H(new THREE.BoxGeometry(0.05,0.014,0.09),Mtongue,0,-0.16,0.64).rotation.x=-0.6;
+  // forehead stripes laid on the brow slope
+  H(new THREE.BoxGeometry(0.018,0.12,0.016),Mblack,0,0.27,0.45).rotation.x=-0.9;
+  for(const s of[-1,1])H(new THREE.BoxGeometry(0.016,0.1,0.016),Mblack,0.12*s,0.24,0.43).rotation.x=-0.8;
+  for(const s of[-1,1]){
+    H(new THREE.SphereGeometry(0.085,8,7),Morange,0.19*s,0.29,0.24);                   // round ears
+    H(new THREE.SphereGeometry(0.05,8,6),Mcream,0.19*s,0.27,0.19).scale.set(1,1.1,0.4);// ocelli
+    H(new THREE.SphereGeometry(0.062,10,8),MEW,0.13*s,0.14,0.525);                      // bulging eyes
+    H(new THREE.SphereGeometry(0.021,8,6),MEia,0.135*s,0.145,0.575);
+    H(new THREE.SphereGeometry(0.01,6,5),MEp,0.138*s,0.15,0.592);
+    H(new THREE.BoxGeometry(0.078,0.016,0.016),Mblack,0.13*s,0.208,0.47).rotation.z=-0.2*s;
+    H(new THREE.SphereGeometry(0.11,10,8),Mcream,0.2*s,-0.05,0.4).scale.set(0.4,0.85,0.9); // cheek ruffs
+    H(new THREE.BoxGeometry(0.02,0.05,0.1),Mblack,0.245*s,0,0.4);                       // cheek stripes
+    hd.add(seg(V3(0.17*s,-0.04,0.62),V3(0.42*s,-0.09,0.68),0.004,Mwhisk));
+    hd.add(seg(V3(0.17*s,-0.09,0.62),V3(0.42*s,-0.15,0.62),0.004,Mwhisk));
+    // fangs hang from the upper lip / rise from the chin, framing the gape
+    H(new THREE.ConeGeometry(0.018,0.08,6),Mfang,0.05*s,-0.05,0.66).rotation.x=Math.PI;
+    H(new THREE.ConeGeometry(0.013,0.055,6),Mfang,0.035*s,-0.21,0.66);
+  }
+  return g}
+const gOlder=girlOlder();gOlder.position.set(6.7,0,183);gOlder.rotation.y=-Math.PI/2;addM(gOlder);
+const gLittle=girlLittle();gLittle.position.set(6.75,0,183.63);gLittle.rotation.y=-Math.PI/2;addM(gLittle);
+const tiger=tigerBuild();tiger.position.set(6.05,0,184.9);tiger.rotation.y=-Math.PI/2;addM(tiger);
+// leash: older girl's hand -> tiger collar, slight sag (both groups share rotY=-PI/2)
+{const lc=new THREE.QuadraticBezierCurve3(V3(6.39,0.97,182.76),V3(5.8,0.5,183.85),V3(5.19,1.0,184.9));
+ addM(new THREE.Mesh(new THREE.TubeGeometry(lc,8,0.018,4,false),Mleash));
+ const lp=new THREE.Mesh(new THREE.TorusGeometry(0.05,0.012,6,10),Mleash);
+ lp.position.set(6.4,1.0,182.78);lp.rotation.x=Math.PI/2;addM(lp)}
 // farolitos: catenary spans wall-to-wall, warm bulbs twinkle via instanceColor.
 // trand (not rand) - garland look never shifts the lot layout stream.
 const bulbXf=[],bulbMat=[];
