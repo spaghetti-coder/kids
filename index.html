@@ -755,6 +755,32 @@ for(const[z,s]of[[8,-1],[15,-1],[360,1],[366,1],[420.5,1],[423.5,1],[361,-1],[36
 sign(navBannerC,3.4,0.8,-10.75,3.9,11.5,-1);
 sign(navBannerC,3.4,0.8,10.75,3.2,378,1);
 sign(navBannerC,3.4,0.8,-10.75,6.4,181,-1);
+/* --- Santa stuck head-first in the townhouse window above the FELIZ NAVIDAD banner ---
+   Mid-turn (z 177-187) top-floor window sits at z=183.4,y=8.3 (fixed townhousesE geometry).
+   Overlay forces it lit without touching the seeded rand() layout stream. */
+const santaMat=new THREE.MeshStandardMaterial({color:0xc02026,roughness:.9});
+const cuffMat=new THREE.MeshStandardMaterial({color:0xf2ede2,roughness:.9});
+const bootMat=new THREE.MeshStandardMaterial({color:0x17141a,roughness:.6});
+plane(1.3,1.5,new THREE.MeshBasicMaterial({map:tWinLit}),-10.94,8.3,183.4,-1);
+const santa=new THREE.Group();santa.position.set(-10.9,7.8,183.4);addM(santa);
+const santaButt=new THREE.Mesh(new THREE.SphereGeometry(0.42,16,12),santaMat);
+santaButt.position.set(0.15,0.15,0);santaButt.scale.set(1.15,0.95,0.95);santa.add(santaButt);
+const santaHem=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.44,0.16,14),cuffMat);
+santaHem.rotation.z=Math.PI/2;santa.add(santaHem);   // fur hem flush with the facade
+const santaBelt=new THREE.Mesh(new THREE.TorusGeometry(0.36,0.07,8,20),bootMat);
+santaBelt.rotation.y=Math.PI/2;santaBelt.position.set(0.4,0.15,0);santa.add(santaBelt);   // waist ring around the body axis
+const santaBuckle=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.16,0.16),M.gift);
+santaBuckle.position.set(0.4,-0.21,0);santa.add(santaBuckle);
+const santaLegs=[];
+for(const[zo,ph]of[[-0.22,0],[0.22,1.7]]){
+  const hip=new THREE.Group();hip.position.set(0.48,0.15,zo);santa.add(hip);
+  const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.16,0.8,10),santaMat);
+  leg.position.y=0.4;hip.add(leg);
+  const cuff=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.16,10),cuffMat);
+  cuff.position.y=0.8;hip.add(cuff);
+  const boot=new THREE.Mesh(new THREE.SphereGeometry(0.17,10,8),bootMat);
+  boot.position.set(0.14,0.95,0);boot.scale.set(1.5,1,1.1);hip.add(boot);
+  santaLegs.push({hip,ph})}
 // farolitos: catenary spans wall-to-wall, warm bulbs twinkle via instanceColor.
 // trand (not rand) - garland look never shifts the lot layout stream.
 const bulbXf=[],bulbMat=[];
@@ -907,6 +933,8 @@ renderer.setAnimationLoop(now=>{
     for(let i=0;i<xf.length;i++){const b=xf[i];
       mesh.setColorAt(i,_bc.copy(b.c).multiplyScalar(0.72+0.28*Math.sin(tt*b.f+b.ph)))}
     mesh.instanceColor.needsUpdate=true}
+  // Santa kicks: legs arc up over the sill, offset phases (readable from street level)
+  for(const l of santaLegs)l.hip.rotation.z=-1.57+0.4*Math.sin(tt*6.283+l.ph)
   // point-light pool -> 6 nearest lamps
   const idx=lampPos.map(([z])=>z).map((z,i)=>[Math.abs(camera.position.z-z),i]).sort((a,b)=>a[0]-b[0]).slice(0,6).map(x=>x[1]).join(',');
   if(idx!==lastPool){lastPool=idx;const list=idx.split(',').map(Number);
