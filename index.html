@@ -18,6 +18,23 @@
     text-shadow:0 0 18px rgba(255,170,70,.85),0 0 50px rgba(255,140,40,.4),0 2px 6px #000;
     opacity:0;transition:opacity 1.5s}
   #greet.show{opacity:1}
+  /* --- Comic thought bubbles (girls + tiger hold) --- */
+  .thk{position:fixed;transform:translate(-50%,-100%);pointer-events:none;user-select:none;
+    background:#fff;border:3px solid #1a1a1a;color:#1a1a1a;text-align:center;white-space:nowrap;
+    font:700 clamp(15px,2vw,22px)/1.3 system-ui,sans-serif;padding:14px 22px;
+    border-radius:48% 52% 45% 55%/62% 58% 42% 38%;
+    opacity:0;transition:opacity .3s}
+  .thk.show{opacity:1}
+  /* tiger's own trailing dots, straight down at its head */
+  #thkTiger::before,#thkTiger::after{content:'';position:absolute;background:#fff;
+    border:3px solid #1a1a1a;border-radius:50%}
+  #thkTiger::before{width:16px;height:16px;left:12%;bottom:-23px}
+  #thkTiger::after{width:9px;height:9px;left:5%;bottom:-37px}
+  /* girls' bubble: two lead-in dot chains, JS-positioned from each head */
+  #thkDots,#thkSdots{position:fixed;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .3s}
+  #thkDots.show,#thkSdots.show{opacity:1}
+  .td{position:absolute;background:#fff;border:3px solid #1a1a1a;border-radius:50%;
+    transform:translate(-50%,-50%)}
 </style>
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js" } }
@@ -27,6 +44,11 @@
 <div id="hud">ЛКМ / 1 палец — тянуть землю (вниз = вперёд, вбок = в сторону) &nbsp;·&nbsp; ПКМ / 2 пальца — вращение &nbsp;·&nbsp; колесо / pinch — приближение</div>
 <button id="modeBtn" type="button">Ручная прогулка</button>
 <div id="greet">С Рождеством, коротышки!</div>
+<div id="thkDots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
+<div id="thkGirls" class="thk">Я в шоке 0.0</div>
+<div id="thkTiger" class="thk">И я тоже 🙀</div>
+<div id="thkSdots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
+<div id="thkSanta" class="thk">А у меня жопа застряла</div>
 <div id="err"></div>
 <script type="module">
 import * as THREE from 'three';
@@ -1155,6 +1177,10 @@ function fwStep(dt){
 let auto=true;
 const hudEl=document.getElementById('hud'),modeBtn=document.getElementById('modeBtn');
 const greetEl=document.getElementById('greet');
+const thkG=document.getElementById('thkGirls'),thkT=document.getElementById('thkTiger');
+const thkD=document.getElementById('thkDots'),thkDs=[...thkD.children];
+const thkS=document.getElementById('thkSanta'),thkSd=document.getElementById('thkSdots');
+const thkSds=[...thkSd.children];
 const tour={ph:0,t:0,dur:1,yaw0:0,pit0:0,fov0:0,yaw1:0,pit1:0,fov1:0};
 // aim center = middle of the girls+tiger group; the tour stops 5 m before the point
 // where it would come abeam of the girls (z ~183.3)
@@ -1177,8 +1203,45 @@ function aimStep(dt){
   pitch=tour.pit0+(tour.pit1-tour.pit0)*s;
   fov=tour.fov0+(tour.fov1-tour.fov0)*s;
   camera.fov=fov;camera.updateProjectionMatrix();return k>=1}
+// world pos -> screen px; shared by __sim.project and the thought bubbles
+function toScreen(x,y,z){
+  camera.updateMatrixWorld();const v=new THREE.Vector3(x,y,z).project(camera);
+  return{x:(v.x+1)/2*canvas.clientWidth,y:(1-v.y)/2*canvas.clientHeight}}
+// bubble anchors above the heads: girls, tiger, santa (over the stuck legs)
+const THK=[[6.7,2.3,183.3],[4.95,1.95,184.9],[-10.2,9.75,183.4]];
+// santa's protruding butt: start of his tail
+const BUTT=[-10.7,8.45,183.4];
+// older + little sister head tops: shared bubble gets one dot chain per girl
+const HEADS=[[6.7,1.6,183],[6.78,1.15,183.63]];
+let thkOn=false,santaOn=false;
+const TCH=[0.04,0.27,0.5,0.72,0.93],TDOT=[7,10,14,19,26];
+// comic tail: 5 tight dots on a bezier arc from thinker up to the bubble,
+// growing toward it; s = bow side; biggest dot overlaps the bubble bottom
+function chain(p,q,s,dots,base){
+  const dx=q.x-p.x,dy=q.y-p.y;
+  const cx=(p.x+q.x)/2-dy*s*0.3,cy=(p.y+q.y)/2+dx*s*0.3;   // quad bezier ctrl
+  for(let j=0;j<5;j++){
+    const t=TCH[j],u=1-t,d=dots[base+j];
+    d.style.left=u*u*p.x+2*u*t*cx+t*t*q.x+'px';
+    d.style.top=u*u*p.y+2*u*t*cy+t*t*q.y+'px';
+    d.style.width=d.style.height=TDOT[j]+'px'}}
+function placeThink(){
+  const a=toScreen(...THK[0]),b=toScreen(...THK[1]);
+  thkG.style.left=a.x+'px';thkG.style.top=a.y+'px';
+  thkT.style.left=b.x+'px';thkT.style.top=b.y+'px';
+  const half=thkG.offsetWidth/2;
+  HEADS.forEach((h,i)=>
+    chain(toScreen(...h),{x:a.x+(i?0.45:-0.45)*half,y:a.y},i?1:-1,thkDs,i*5))}
+function placeSanta(){
+  const a=toScreen(...THK[2]);
+  thkS.style.left=a.x+'px';thkS.style.top=a.y+'px';
+  chain(toScreen(...BUTT),{x:a.x,y:a.y},1,thkSds,0)}
+function showThink(){thkOn=true;placeThink();thkG.classList.add('show');thkT.classList.add('show');thkD.classList.add('show')}
+function hideThink(){thkOn=false;thkG.classList.remove('show');thkT.classList.remove('show');thkD.classList.remove('show')}
+function showSanta(){santaOn=true;placeSanta();thkS.classList.add('show');thkSd.classList.add('show')}
+function hideSanta(){santaOn=false;thkS.classList.remove('show');thkSd.classList.remove('show')}
 
-/* phases: 0 cruise -> 1 turn to the girls 1.5s -> 2 zoom 25 1s -> 3 hold 3s ->
+/* phases: 0 cruise -> 1 turn to the girls 1.5s -> 2 zoom 25 1s -> 3 hold 7s ->
    4 turn to Santa 1s (zoom kept) -> 5 hold 5s -> 6 release forward+normal zoom 1s ->
    7 cruise to the tree -> 8 aim star 0.5s -> 9 final hold + fireworks */
 function tourStep(dt){
@@ -1188,10 +1251,10 @@ function tourStep(dt){
       if(camera.position.z>=STOP_Z){const a=aimAt(GIRL[0],GIRL[1],GIRL[2]);easeTo(a.yaw,a.pitch,fov,1.5);tour.ph=1}
       break;
     case 1: if(aimStep(dt)){easeTo(yaw,pitch,25,1);tour.ph=2} break;
-    case 2: if(aimStep(dt)){tour.ph=3;tour.t=0} break;
-    case 3: if((tour.t+=dt)>=3){const a=aimAt(SANTA[0],SANTA[1],SANTA[2]);easeTo(a.yaw,a.pitch,25,1);tour.ph=4} break;
-    case 4: if(aimStep(dt)){tour.ph=5;tour.t=0} break;
-    case 5: if((tour.t+=dt)>=5){easeTo(Math.PI,-0.02,60,1);tour.ph=6} break;
+    case 2: if(aimStep(dt)){tour.ph=3;tour.t=0;showThink()} break;
+    case 3: if((tour.t+=dt)>=7){hideThink();const a=aimAt(SANTA[0],SANTA[1],SANTA[2]);easeTo(a.yaw,a.pitch,25,1);tour.ph=4} break;
+    case 4: if(aimStep(dt)){tour.ph=5;tour.t=0;showSanta()} break;
+    case 5: if((tour.t+=dt)>=5){hideSanta();easeTo(Math.PI,-0.02,60,1);tour.ph=6} break;
     case 6: if(aimStep(dt))tour.ph=7; break;
     case 7:
       camera.position.z=Math.min(TREE_Z,camera.position.z+6*dt);
@@ -1206,7 +1269,7 @@ function tourStep(dt){
 function resetCam(){
   camera.position.set(0,1.7,8);yaw=Math.PI;pitch=-0.02;fov=60;
   camera.fov=fov;camera.updateProjectionMatrix();
-  tour.ph=0;tour.t=0;fwClear();greetEl.classList.remove('show');
+  tour.ph=0;tour.t=0;fwClear();greetEl.classList.remove('show');hideThink();hideSanta();
   ptrs.clear();pinchD=0;prevMid=null;
   modeBtn.textContent=auto?'Прогулка':'Авто-тур';
   hudEl.style.display=auto?'none':''}
@@ -1222,6 +1285,8 @@ renderer.setAnimationLoop(now=>{
   if(auto){tourStep(dt);if(tour.ph===9)fwStep(dt)}
   camera.rotation.order='YXZ';
   camera.rotation.y=yaw;camera.rotation.x=pitch;camera.rotation.z=0;
+  if(thkOn)placeThink();
+  if(santaOn)placeSanta();
   // garland + tree lights twinkle
   const tt=now*0.001;
   for(const[mesh,xf]of[[bulbMesh,bulbXf],[treeBulbMesh,treeXf]]){
@@ -1243,19 +1308,18 @@ window.__sim={
   moveTo(z){camera.position.z=THREE.MathUtils.clamp(z,2,448);lastPool=-1},
   setX(x){camera.position.x=THREE.MathUtils.clamp(x,-9.5,9.5)},
   look(y,p){yaw=y;pitch=THREE.MathUtils.clamp(p,-0.5,1.3)},
-  project(x,y,z){camera.updateMatrixWorld();const v=new THREE.Vector3(x,y,z).project(camera);
-    return{x:(v.x+1)/2*canvas.clientWidth,y:(1-v.y)/2*canvas.clientHeight}},
+  project:toScreen,
   zoom(v){fov=THREE.MathUtils.clamp(v,25,75);camera.fov=fov;camera.updateProjectionMatrix()},
   // dev hook: jump the auto tour to a phase (0 = restart), for scene checks
-  setTour(n){fwClear();camera.position.set(0,1.7,n<7?STOP_Z:TREE_Z);tour.ph=n;tour.t=0;
+  setTour(n){fwClear();hideThink();hideSanta();camera.position.set(0,1.7,n<7?STOP_Z:TREE_Z);tour.ph=n;tour.t=0;
     const pose=(p,f)=>{const a=aimAt(p[0],p[1],p[2]);yaw=a.yaw;pitch=a.pitch;
       fov=f;camera.fov=f;camera.updateProjectionMatrix()};
     if(n<=1||n===7){yaw=Math.PI;pitch=-0.02;fov=60;camera.fov=60;camera.updateProjectionMatrix();
       if(n===1){const a=aimAt(GIRL[0],GIRL[1],GIRL[2]);easeTo(a.yaw,a.pitch,60,1.5)}}
     else if(n===2){pose(GIRL,60);easeTo(yaw,pitch,25,1)}
-    else if(n===3)pose(GIRL,25);
+    else if(n===3){pose(GIRL,25);showThink()}
     else if(n===4){pose(GIRL,25);const a=aimAt(SANTA[0],SANTA[1],SANTA[2]);easeTo(a.yaw,a.pitch,25,1)}
-    else if(n===5)pose(SANTA,25);
+    else if(n===5){pose(SANTA,25);showSanta()}
     else if(n===6){pose(SANTA,25);easeTo(Math.PI,-0.02,60,1)}
     else pose(STAR,60)}};
 </script>
