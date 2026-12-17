@@ -37,12 +37,12 @@
     transform:translate(-50%,-50%)}
 </style>
 <script type="importmap">
-{ "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js" } }
+{ "imports": { "three": "https://unpkg.com/three@0.172.0/build/three.module.js" } }
 </script>
 </head>
 <body>
 <div id="hud">ЛКМ / 1 палец — тянуть землю (вниз = вперёд, вбок = в сторону) &nbsp;·&nbsp; ПКМ / 2 пальца — вращение &nbsp;·&nbsp; колесо / pinch — приближение</div>
-<button id="modeBtn" type="button">Ручная прогулка</button>
+<button id="modeBtn" type="button">Ручное управление</button>
 <div id="greet">С Рождеством, коротышки!</div>
 <div id="thkDots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
 <div id="thkGirls" class="thk">Я в шоке 0.0</div>
@@ -287,6 +287,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.26;
+renderer.transmissionResolutionScale=0.5;   // halves the ice transmission pass (r172+)
 document.body.appendChild(renderer.domElement);
 
 const scene=new THREE.Scene();
@@ -849,6 +850,32 @@ const Mfang=new THREE.MeshStandardMaterial({color:0xefe8d8,roughness:.6});
 const Mcollar=new THREE.MeshStandardMaterial({color:0x8a1f1f,roughness:.8});
 const Mleash=new THREE.MeshStandardMaterial({color:0x7a2a1e,roughness:.9});
 const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+// frozen crocodile: cold desaturated hide, scute grid, clouded eye, road ice
+function crocC(){const S=256,c=cv(S,S),g=c.getContext('2d');
+  g.fillStyle='#46523c';g.fillRect(0,0,S,S);
+  for(let i=0;i<500;i++){g.fillStyle=`rgba(${58+trand()*42|0},${70+trand()*42|0},${50+trand()*32|0},${trand()*0.12})`;
+    g.fillRect(trand()*S,trand()*S,tR(3,10),tR(2,5))}
+  const RW=25,RH=17;                                        // osteoderm plate grid
+  for(let ry=-RH,row=0;ry<S;ry+=RH,row++){
+    const off=(row%2)*RW/2;
+    for(let rx=-RW;rx<S+RW;rx+=RW){const x=rx+off+tR(-1,1),y=ry+tR(-1,1);
+      g.fillStyle='#242b1f';rr(g,x-1,y-1,RW-1,RH-1,4);g.fill();
+      g.fillStyle=`rgb(${70+tR(0,24)|0},${84+tR(0,24)|0},${60+tR(0,20)|0})`;
+      rr(g,x,y,RW-3,RH-3,3);g.fill();
+      g.fillStyle='rgba(228,240,255,0.07)';rr(g,x+1.5,y+1.5,RW-6,(RH-6)*0.42,2);g.fill()}}
+  let y=-12;                                                 // kager cross-bands over the plates
+  while(y<S){const h=tR(18,30);g.fillStyle='rgba(16,20,14,0.82)';g.beginPath();g.moveTo(-4,y);
+    for(let x=0;x<=S;x+=32)g.lineTo(x,y+tR(-8,8));
+    g.lineTo(S+4,y+h);for(let x=S;x>=0;x-=32)g.lineTo(x,y+h+tR(-8,8));g.closePath();g.fill();
+    y+=h+tR(34,54)}
+  return c}
+const Mcroc=new THREE.MeshStandardMaterial({map:tex(crocC()),roughness:1});
+const McrocB=new THREE.MeshStandardMaterial({color:0x9d9268,roughness:1});    // pale belly
+const McrocEye=new THREE.MeshBasicMaterial({color:0xc9dcea});   // clouded: frozen stare
+const Mice=new THREE.MeshPhysicalMaterial({transmission:1,thickness:.18,ior:1.31,
+  roughness:.08,color:0xe8f3ff,attenuationColor:0x8fb6de,attenuationDistance:4,
+  emissive:0x0d1b2e,envMap:skyT,envMapIntensity:1.3,flatShading:true});
+const Msnow=new THREE.MeshStandardMaterial({color:0xe4ecf7,roughness:.95});
 // limb cylinder between two points
 function seg(a,b,r,mat){const d=new THREE.Vector3().subVectors(b,a);
   const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),7),mat);
@@ -989,6 +1016,56 @@ function tigerBuild(){  // adult tiger ~2.5 m, ~1.1 m shoulder, frozen mid-stare
     H(new THREE.ConeGeometry(0.013,0.055,6),Mfang,0.035*s,-0.21,0.66);
   }
   return g}
+/* --- Frozen crocodile: built facing +z, flat on its belly, ~3 m snout-to-tail.
+   rotation.y=-PI/2 points the snout at the right kerb; trand-only jitter. */
+function crocBuild(){
+  const g=new THREE.Group();
+  const A=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
+  // ellipsoid with poles on the spine, so the scute texture rings the body
+  const EL=(mat,x,y,z,wd,ln,ht)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,10),mat);
+    m.rotation.x=Math.PI/2;m.scale.set(wd,ln,ht);m.position.set(x,y,z);g.add(m);return m};
+  EL(Mcroc,0,0.21,-0.50,0.25,0.36,0.21);                                 // rump
+  EL(Mcroc,0,0.21,-0.05,0.27,0.40,0.22);                                 // barrel
+  EL(Mcroc,0,0.20,0.28,0.25,0.24,0.18);                                  // chest
+  EL(Mcroc,0,0.18,0.50,0.165,0.18,0.14);                                 // neck
+  for(const s of[-1,1])EL(Mcroc,s*0.16,0.19,-0.62,0.13,0.26,0.19);        // haunches
+  EL(McrocB,0,0.115,-0.10,0.235,0.60,0.10);                              // belly
+  for(let i=0;i<8;i++)A(new THREE.BoxGeometry(0.30,0.025,0.07),McrocB,0,0.035,0.28-0.13*i);
+  for(let i=0;i<12;i++){                                                  // dorsal osteoderms
+    const z=0.40-0.105*i;
+    for(const s of[-1,1])A(new THREE.BoxGeometry(0.04,0.04,0.06),Mcroc,s*0.072,0.405,z)}
+  for(const s of[-1,1]){                                                  // sprawled, stiff
+    g.add(seg(V3(s*0.20,0.22,0.34),V3(s*0.40,0.13,0.44),0.055,Mcroc));
+    g.add(seg(V3(s*0.40,0.13,0.44),V3(s*0.46,0.05,0.62),0.04,Mcroc));
+    A(new THREE.SphereGeometry(0.075,8,6),Mcroc,s*0.47,0.035,0.68).scale.set(0.95,0.45,1.35);
+    for(let k=-1;k<=1;k++)A(new THREE.ConeGeometry(0.011,0.042,5),Mfang,s*0.47+k*0.028,0.03,0.78)
+      .rotation.x=Math.PI/2;
+    g.add(seg(V3(s*0.19,0.22,-0.58),V3(s*0.40,0.12,-0.66),0.07,Mcroc));
+    g.add(seg(V3(s*0.40,0.12,-0.66),V3(s*0.45,0.045,-0.86),0.045,Mcroc));
+    A(new THREE.SphereGeometry(0.09,8,6),Mcroc,s*0.46,0.035,-0.94).scale.set(1,0.45,1.4);
+    for(let k=-1;k<=1;k++)A(new THREE.ConeGeometry(0.012,0.045,5),Mfang,s*0.46+k*0.03,0.03,-1.04)
+      .rotation.x=-Math.PI/2}
+  // tail frozen mid-flick: tapered seg chain + keel ridge
+  const tp=new THREE.QuadraticBezierCurve3(V3(0,0.19,-0.85),V3(0,0.17,-1.38),V3(0,0.075,-1.85))
+    .getPoints(9);
+  for(let i=0;i<9;i++){const r=0.15-0.013*i;
+    g.add(seg(tp[i],tp[i+1],r,Mcroc));
+    if(i>0&&i<8)A(new THREE.BoxGeometry(0.03,0.035,0.09),Mcroc,0,tp[i].y+r*0.62,tp[i].z)}
+  const hd=new THREE.Group();hd.position.set(0,0.18,0.62);hd.rotation.x=0.02;g.add(hd);
+  const H=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);hd.add(m);return m};
+  H(new THREE.SphereGeometry(1,10,8),Mcroc,0,0.03,0).scale.set(0.17,0.135,0.19);        // skull
+  H(new THREE.SphereGeometry(1,10,8),Mcroc,0,-0.035,0.36).scale.set(0.10,0.062,0.24);   // upper jaw
+  H(new THREE.SphereGeometry(1,10,8),Mmouth,0,-0.062,0.30).scale.set(0.078,0.03,0.20);  // gape
+  H(new THREE.SphereGeometry(1,10,8),Mcroc,0,-0.10,0.30).scale.set(0.085,0.045,0.21);   // lower jaw
+  for(const s of[-1,1]){
+    H(new THREE.SphereGeometry(0.055,9,7),McrocEye,s*0.105,0.115,0.055);                // eyes
+    H(new THREE.SphereGeometry(0.016,6,5),Mblack,s*0.135,0.12,0.095);
+    H(new THREE.BoxGeometry(0.075,0.022,0.085),Mcroc,s*0.098,0.16,0.055).rotation.z=-0.22*s;
+    H(new THREE.SphereGeometry(0.02,6,5),Mblack,s*0.045,0.03,0.55);                      // nostrils
+    for(let i=0;i<5;i++)H(new THREE.ConeGeometry(0.014,0.05,6),Mfang,s*0.085,-0.075,0.16+i*0.08)
+      .rotation.x=Math.PI;                                                               // upper row
+    for(let i=0;i<4;i++)H(new THREE.ConeGeometry(0.011,0.04,6),Mfang,s*0.072,-0.072,0.18+i*0.08)}
+  return g}
 const gOlder=girlOlder();gOlder.position.set(6.7,0,183);gOlder.rotation.y=-Math.PI/2;addM(gOlder);
 const gLittle=girlLittle();gLittle.position.set(6.75,0,183.63);gLittle.rotation.y=-Math.PI/2;addM(gLittle);
 const tiger=tigerBuild();tiger.position.set(6.05,0,184.9);tiger.rotation.y=-Math.PI/2;addM(tiger);
@@ -997,6 +1074,36 @@ const tiger=tigerBuild();tiger.position.set(6.05,0,184.9);tiger.rotation.y=-Math
  addM(new THREE.Mesh(new THREE.TubeGeometry(lc,8,0.018,4,false),Mleash));
  const lp=new THREE.Mesh(new THREE.TorusGeometry(0.05,0.012,6,10),Mleash);
  lp.position.set(6.4,1.0,182.78);lp.rotation.x=Math.PI/2;addM(lp)}
+/* --- Frozen croc in a road-ice chunk: mid right lane (kerb <-> centre line), 45° ---
+   One group carries the pose; the croc is nudged so its bbox centre sits in the ice. */
+const crocGroup=new THREE.Group();
+crocGroup.position.set(-4.1,0,249);crocGroup.rotation.y=-Math.PI*0.75;addM(crocGroup);
+const croc=crocBuild();croc.position.z=0.315;crocGroup.add(croc);
+// crystalline chunk: low-poly shells displaced by position-based noise (they are
+// non-indexed, so shared corners must resolve to one offset) + flat facets
+{const shell=(det)=>{const g=new THREE.IcosahedronGeometry(1,det),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   const n=1+0.18*Math.sin(x*3.1+z*2.4)+0.13*Math.sin(y*4.3-x*2.7)+0.08*Math.sin(z*6.1+y*3.7);
+   p.setXYZ(i,x*n,y*n,z*n)}
+  g.computeVertexNormals();return g};
+ const fine=shell(1),coarse=shell(0);
+ // sunken base + chunky humps + two broken shards: no bar, no plate
+ const ice=[[fine,0,0.22,0,0.84,0.42,1.95,0.15],[coarse,0.18,0.56,0.5,0.5,0.22,0.85,0.7],
+  [coarse,-0.16,0.52,-0.95,0.46,0.20,0.72,-0.5],[coarse,0.28,0.50,-0.15,0.40,0.18,0.58,2.2],
+  [coarse,0.72,0.06,-2.3,0.32,0.16,0.42,0.4],[coarse,-0.62,0.05,2.0,0.28,0.14,0.36,-0.8]];
+ // two shards jutting up: what makes it read as broken ice, not a puddle
+ for(const[x,z,h,rz,ry]of[[0.52,1.25,0.62,-0.3,0.6],[-0.46,-1.55,0.5,0.4,-1.1]]){
+  const m=new THREE.Mesh(new THREE.ConeGeometry(0.17,h,4),Mice);
+  m.position.set(x,h*0.42,z);m.rotation.set(0,ry,rz);crocGroup.add(m)}
+ for(const[g,x,y,z,sx,sy,sz,ry]of ice){
+  const m=new THREE.Mesh(g,Mice);m.scale.set(sx,sy,sz);m.position.set(x,y,z);
+  m.rotation.y=ry;crocGroup.add(m)}
+ // snow drifted over the high faces, in patches (half sunk: only the crown shows)
+ for(const[x,y,z,sx,sy,sz,ry]of[[0.20,0.72,0.50,0.34,0.20,0.50,0.7],
+   [-0.18,0.66,-0.95,0.30,0.18,0.46,-0.5],[0.30,0.62,-0.15,0.26,0.16,0.40,2.2],
+   [-0.50,0.60,0.45,0.26,0.15,0.40,1.3]]){
+  const m=new THREE.Mesh(coarse,Msnow);m.scale.set(sx,sy,sz);m.position.set(x,y,z);
+  m.rotation.y=ry;crocGroup.add(m)}}
 // farolitos: catenary spans wall-to-wall, warm bulbs twinkle via instanceColor.
 // trand (not rand) - garland look never shifts the lot layout stream.
 const bulbXf=[],bulbMat=[];
@@ -1209,6 +1316,7 @@ for(let z=5;z<450;z+=13){
   if(trand()>0.5)continue;                       // patchy: drifts "местами", not everywhere
   const s=trand()<0.5?1:-1;
   if(s>0&&z>176&&z<190)continue;                 // keep the girls+tiger spot clear
+  if(s<0&&z>245&&z<256)continue;                 // keep the frozen croc spot clear
   const r=trand();
   if(r<0.4){                                     // snow banked along the kerb edge
     const x=s*(HALF-0.4);
@@ -1221,8 +1329,7 @@ for(let z=5;z<450;z+=13){
   }else{                                         // loose patch mid-sidewalk
     blob(s*tR(HALF+1.3,HALF+3.0),z+tR(-1,1),tR(0.6,1.1),tR(0.4,0.8),tR(0.07,0.13))}}
 // solids were spread into the scene earlier; add this one directly
-scene.add(inst(new THREE.SphereGeometry(1,12,8),
-  new THREE.MeshStandardMaterial({color:0xe4ecf7,roughness:0.95}),driftXM));
+scene.add(inst(new THREE.SphereGeometry(1,12,8),Msnow,driftXM));
 
 /* ================= mode + auto tour ================= */
 // Default mode: guided walk down the street; manual input is ignored while auto is on.
@@ -1237,6 +1344,7 @@ const tour={ph:0,t:0,dur:1,yaw0:0,pit0:0,fov0:0,yaw1:0,pit1:0,fov1:0};
 // aim center = middle of the girls+tiger group; the tour stops 5 m before the point
 // where it would come abeam of the girls (z ~183.3)
 const GIRL=[6.2,1.2,184.1],SANTA=[-10.9,8.2,183.4],STAR=[0,11.8,460];
+const CROC=[-4.35,0.25,248.8],CROC_Z=244;   // frozen croc + where the tour stops short of it
 const STOP_Z=173.3;
 const TREE_Z=445;   // 15 m before the tree trunk (z=460)
 
@@ -1295,7 +1403,9 @@ function hideSanta(){santaOn=false;thkS.classList.remove('show');thkSd.classList
 
 /* phases: 0 cruise -> 1 turn to the girls 1.5s -> 2 zoom 25 1s -> 3 hold 7s ->
    4 turn to Santa 1s (zoom kept) -> 5 hold 5s -> 6 release forward+normal zoom 1s ->
-   7 cruise to the tree -> 8 aim star 0.5s -> 9 final hold + fireworks */
+   7 cruise to the frozen croc -> 8 aim + zoom croc 1.5s -> 9 hold 5s ->
+   10 forward+normal zoom 1.2s -> 11 cruise to the tree -> 12 aim star 0.5s ->
+   13 final hold + fireworks */
 function tourStep(dt){
   switch(tour.ph){
     case 0:
@@ -1309,11 +1419,18 @@ function tourStep(dt){
     case 5: if((tour.t+=dt)>=5){hideSanta();easeTo(Math.PI,-0.02,60,1);tour.ph=6} break;
     case 6: if(aimStep(dt))tour.ph=7; break;
     case 7:
-      camera.position.z=Math.min(TREE_Z,camera.position.z+6*dt);
-      if(camera.position.z>=TREE_Z){const a=aimAt(STAR[0],STAR[1],STAR[2]);easeTo(a.yaw,a.pitch,fov,0.5);tour.ph=8}
+      camera.position.z=Math.min(CROC_Z,camera.position.z+6*dt);
+      if(camera.position.z>=CROC_Z){const a=aimAt(CROC[0],CROC[1],CROC[2]);easeTo(a.yaw,a.pitch,28,1.5);tour.ph=8}
       break;
-    case 8: if(aimStep(dt)){tour.ph=9;fw.t=0;fw.next=0} break;
-    case 9: if((tour.t+=dt)>=3)greetEl.classList.add('show'); break;
+    case 8: if(aimStep(dt)){tour.ph=9;tour.t=0} break;
+    case 9: if((tour.t+=dt)>=5){easeTo(Math.PI,-0.02,60,1.2);tour.ph=10} break;
+    case 10: if(aimStep(dt))tour.ph=11; break;
+    case 11:
+      camera.position.z=Math.min(TREE_Z,camera.position.z+6*dt);
+      if(camera.position.z>=TREE_Z){const a=aimAt(STAR[0],STAR[1],STAR[2]);easeTo(a.yaw,a.pitch,fov,0.5);tour.ph=12}
+      break;
+    case 12: if(aimStep(dt)){tour.ph=13;fw.t=0;fw.next=0} break;
+    case 13: if((tour.t+=dt)>=3)greetEl.classList.add('show'); break;
   }
 }
 
@@ -1323,7 +1440,7 @@ function resetCam(){
   camera.fov=fov;camera.updateProjectionMatrix();
   tour.ph=0;tour.t=0;fwClear();greetEl.classList.remove('show');hideThink();hideSanta();
   ptrs.clear();pinchD=0;prevMid=null;
-  modeBtn.textContent=auto?'Прогулка':'Авто-тур';
+  modeBtn.textContent=auto?'Ручное управление':'Авто-тур';
   hudEl.style.display=auto?'none':''}
 modeBtn.addEventListener('click',()=>{auto=!auto;resetCam()});
 
@@ -1334,7 +1451,7 @@ let acc=0,frames=0,fps=0,lastT=performance.now();
 renderer.setAnimationLoop(now=>{
   const dt=Math.min(0.05,(now-lastT)/1000);lastT=now;
   frames++;acc+=dt;if(acc>0.5){fps=Math.round(frames/acc);frames=0;acc=0}
-  if(auto){tourStep(dt);if(tour.ph===9)fwStep(dt)}
+  if(auto){tourStep(dt);if(tour.ph===13)fwStep(dt)}
   snowStep(dt);
   camera.rotation.order='YXZ';
   camera.rotation.y=yaw;camera.rotation.x=pitch;camera.rotation.z=0;
@@ -1364,7 +1481,8 @@ window.__sim={
   project:toScreen,
   zoom(v){fov=THREE.MathUtils.clamp(v,25,75);camera.fov=fov;camera.updateProjectionMatrix()},
   // dev hook: jump the auto tour to a phase (0 = restart), for scene checks
-  setTour(n){fwClear();hideThink();hideSanta();camera.position.set(0,1.7,n<7?STOP_Z:TREE_Z);tour.ph=n;tour.t=0;
+  setTour(n){fwClear();hideThink();hideSanta();
+    camera.position.set(0,1.7,n<7?STOP_Z:n<11?CROC_Z:TREE_Z);tour.ph=n;tour.t=0;
     const pose=(p,f)=>{const a=aimAt(p[0],p[1],p[2]);yaw=a.yaw;pitch=a.pitch;
       fov=f;camera.fov=f;camera.updateProjectionMatrix()};
     if(n<=1||n===7){yaw=Math.PI;pitch=-0.02;fov=60;camera.fov=60;camera.updateProjectionMatrix();
@@ -1374,6 +1492,8 @@ window.__sim={
     else if(n===4){pose(GIRL,25);const a=aimAt(SANTA[0],SANTA[1],SANTA[2]);easeTo(a.yaw,a.pitch,25,1)}
     else if(n===5){pose(SANTA,25);showSanta()}
     else if(n===6){pose(SANTA,25);easeTo(Math.PI,-0.02,60,1)}
+    else if(n===8||n===9){pose(CROC,28)}
+    else if(n===10){pose(CROC,28);easeTo(Math.PI,-0.02,60,1.2)}
     else pose(STAR,60)}};
 </script>
 </body>
