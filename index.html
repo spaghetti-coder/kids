@@ -1352,6 +1352,11 @@ const TREE_Z=445;   // 15 m before the tree trunk (z=460)
 function aimAt(x,y,z){
   const dx=x-camera.position.x,dy=y-camera.position.y,dz=z-camera.position.z;
   return{yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz))}}
+// portrait framing: tuned zooms are vertical FOV; on narrow aspects lift the
+// target until the scene's min horizontal FOV fits (no-op on landscape)
+const fitFov=(f,hMin)=>camera.aspect>=1?f
+  :Math.max(f,2*Math.atan(Math.tan(hMin*Math.PI/360)/camera.aspect)*180/Math.PI);
+const HGIRL=17,HCROC=43;   // min horizontal FOV, deg: girls+tiger / croc+ice chunk
 // ease the live pose to explicit targets, shortest way round the compass
 function easeTo(y1,p1,f1,dur){
   tour.yaw0=yaw;tour.pit0=pitch;tour.fov0=fov;
@@ -1385,15 +1390,19 @@ function chain(p,q,s,dots,base){
     d.style.left=u*u*p.x+2*u*t*cx+t*t*q.x+'px';
     d.style.top=u*u*p.y+2*u*t*cy+t*t*q.y+'px';
     d.style.width=d.style.height=TDOT[j]+'px'}}
+// keep a -50%/-100%-anchored bubble fully inside the viewport; pad = trailing dots
+const inView=(p,w,h,pad=0)=>({x:Math.min(Math.max(p.x,8+w/2),innerWidth-8-w/2),
+  y:Math.min(Math.max(p.y,8+h),innerHeight-8-pad)});
 function placeThink(){
-  const a=toScreen(...THK[0]),b=toScreen(...THK[1]);
+  const a=inView(toScreen(...THK[0]),thkG.offsetWidth,thkG.offsetHeight),
+        b=inView(toScreen(...THK[1]),thkT.offsetWidth,thkT.offsetHeight,46);
   thkG.style.left=a.x+'px';thkG.style.top=a.y+'px';
   thkT.style.left=b.x+'px';thkT.style.top=b.y+'px';
   const half=thkG.offsetWidth/2;
   HEADS.forEach((h,i)=>
     chain(toScreen(...h),{x:a.x+(i?0.45:-0.45)*half,y:a.y},i?1:-1,thkDs,i*5))}
 function placeSanta(){
-  const a=toScreen(...THK[2]);
+  const a=inView(toScreen(...THK[2]),thkS.offsetWidth,thkS.offsetHeight);
   thkS.style.left=a.x+'px';thkS.style.top=a.y+'px';
   chain(toScreen(...BUTT),{x:a.x,y:a.y},1,thkSds,0)}
 function showThink(){thkOn=true;placeThink();thkG.classList.add('show');thkT.classList.add('show');thkD.classList.add('show')}
@@ -1412,7 +1421,7 @@ function tourStep(dt){
       camera.position.z=Math.min(STOP_Z,camera.position.z+6*dt);
       if(camera.position.z>=STOP_Z){const a=aimAt(GIRL[0],GIRL[1],GIRL[2]);easeTo(a.yaw,a.pitch,fov,1.5);tour.ph=1}
       break;
-    case 1: if(aimStep(dt)){easeTo(yaw,pitch,25,1);tour.ph=2} break;
+    case 1: if(aimStep(dt)){easeTo(yaw,pitch,fitFov(25,HGIRL),1);tour.ph=2} break;
     case 2: if(aimStep(dt)){tour.ph=3;tour.t=0;showThink()} break;
     case 3: if((tour.t+=dt)>=7){hideThink();const a=aimAt(SANTA[0],SANTA[1],SANTA[2]);easeTo(a.yaw,a.pitch,25,1);tour.ph=4} break;
     case 4: if(aimStep(dt)){tour.ph=5;tour.t=0;showSanta()} break;
@@ -1420,7 +1429,7 @@ function tourStep(dt){
     case 6: if(aimStep(dt))tour.ph=7; break;
     case 7:
       camera.position.z=Math.min(CROC_Z,camera.position.z+6*dt);
-      if(camera.position.z>=CROC_Z){const a=aimAt(CROC[0],CROC[1],CROC[2]);easeTo(a.yaw,a.pitch,28,1.5);tour.ph=8}
+      if(camera.position.z>=CROC_Z){const a=aimAt(CROC[0],CROC[1],CROC[2]);easeTo(a.yaw,a.pitch,fitFov(28,HCROC),1.5);tour.ph=8}
       break;
     case 8: if(aimStep(dt)){tour.ph=9;tour.t=0} break;
     case 9: if((tour.t+=dt)>=5){easeTo(Math.PI,-0.02,60,1.2);tour.ph=10} break;
@@ -1475,6 +1484,7 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updat
 window.__sim={
   get pos(){return{x:camera.position.x,y:camera.position.y,z:camera.position.z}},
   get fov(){return fov},get yaw(){return yaw},get pitch(){return pitch},get fps(){return fps},
+  get aspect(){return camera.aspect},
   moveTo(z){camera.position.z=THREE.MathUtils.clamp(z,2,448);lastPool=-1},
   setX(x){camera.position.x=THREE.MathUtils.clamp(x,-9.5,9.5)},
   look(y,p){yaw=y;pitch=THREE.MathUtils.clamp(p,-0.5,1.3)},
@@ -1487,12 +1497,12 @@ window.__sim={
       fov=f;camera.fov=f;camera.updateProjectionMatrix()};
     if(n<=1||n===7){yaw=Math.PI;pitch=-0.02;fov=60;camera.fov=60;camera.updateProjectionMatrix();
       if(n===1){const a=aimAt(GIRL[0],GIRL[1],GIRL[2]);easeTo(a.yaw,a.pitch,60,1.5)}}
-    else if(n===2){pose(GIRL,60);easeTo(yaw,pitch,25,1)}
-    else if(n===3){pose(GIRL,25);showThink()}
+    else if(n===2){pose(GIRL,60);easeTo(yaw,pitch,fitFov(25,HGIRL),1)}
+    else if(n===3){pose(GIRL,fitFov(25,HGIRL));showThink()}
     else if(n===4){pose(GIRL,25);const a=aimAt(SANTA[0],SANTA[1],SANTA[2]);easeTo(a.yaw,a.pitch,25,1)}
     else if(n===5){pose(SANTA,25);showSanta()}
     else if(n===6){pose(SANTA,25);easeTo(Math.PI,-0.02,60,1)}
-    else if(n===8||n===9){pose(CROC,28)}
+    else if(n===8||n===9){pose(CROC,fitFov(28,HCROC))}
     else if(n===10){pose(CROC,28);easeTo(Math.PI,-0.02,60,1.2)}
     else pose(STAR,60)}};
 </script>
