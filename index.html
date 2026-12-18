@@ -20,9 +20,10 @@
   #greet.show{opacity:1}
   /* --- Comic thought bubbles (girls + tiger + croc holds) --- */
   .thk{position:fixed;transform:translate(-50%,-100%);pointer-events:none;user-select:none;
-    background:#fff;border:3px solid #1a1a1a;color:#1a1a1a;text-align:center;white-space:nowrap;
-    font:700 clamp(15px,2vw,22px)/1.3 system-ui,sans-serif;padding:14px 22px;
-    border-radius:48% 52% 45% 55%/62% 58% 42% 38%;
+    background:#fff;border:3px solid #1a1a1a;color:#1a1a1a;text-align:center;
+    max-width:min(78vw,460px);text-wrap:balance;
+    font:700 clamp(15px,2vw,22px)/1.35 system-ui,sans-serif;padding:14px 24px;
+    border-radius:26px;box-shadow:0 6px 18px rgba(0,0,0,.35);
     opacity:0;transition:opacity .3s}
   .thk.show{opacity:1}
   /* tiger's own trailing dots, straight down at its head */
@@ -50,7 +51,7 @@
 <div id="thkSdots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
 <div id="thkSanta" class="thk">А у меня жопа застряла</div>
 <div id="thkCdots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
-<div id="thkCroc" class="thk">Задолбало! Отмёрзну — свалю в Африку 🌞</div>
+<div id="thkCroc" class="thk">Задолбало! Отмёрзну&nbsp;&mdash; свалю к&nbsp;родственникам в&nbsp;Африку 🌞</div>
 <div id="err"></div>
 <script type="module">
 import * as THREE from 'three';
