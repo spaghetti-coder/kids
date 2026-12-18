@@ -3765,6 +3765,8 @@
       // Additive spark bursts around the star, trand-only stream, no lights, no
       // sound.
       const fw = { list: [], t: 0, next: 0 };
+      // finale switch: the tour player turns fireworks on at the last stop
+      let fwOn = false;
       // soft round spark sprite - raw Points squares read as confetti
       const tSpark = (() => {
         const S = 64,
@@ -3789,6 +3791,7 @@
         fw.list = [];
         fw.t = 0;
         fw.next = 0;
+        fwOn = false;
       }
       function fwBurst() {
         const bx = tR(-20, 20),
@@ -3861,131 +3864,6 @@
         }
       }
 
-      /* ================= snow ================= */
-      // Moderate snowfall in a camera-centred torus (positions wrap on every
-      // axis, so the field is endless while walking) + patchy small drifts
-      // painted on the ground.
-      const SNOW_B = [70, 26, 70]; // wrap size per axis, camera stays centred
-      const snow = (() => {
-        const N = 5000,
-          pos = new Float32Array(N * 3),
-          spd = new Float32Array(N),
-          ph = new Float32Array(N);
-        for (let i = 0; i < N; i++) {
-          pos[i * 3] = tR(-35, 35);
-          pos[i * 3 + 1] = tR(0, 26);
-          pos[i * 3 + 2] = tR(-10, 55);
-          spd[i] = tR(0.8, 2.0);
-          ph[i] = trand() * 6.283;
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        const pts = new THREE.Points(
-          geo,
-          new THREE.PointsMaterial({
-            color: 0xf2f6ff,
-            map: tSpark,
-            size: 0.13,
-            transparent: true,
-            opacity: 0.9,
-            depthWrite: false,
-            sizeAttenuation: true,
-          }),
-        );
-        pts.frustumCulled = false;
-        scene.add(pts);
-        return { pts, pos, spd, ph, N };
-      })();
-      let snowT = 0;
-      // keep v inside [c-B/2, c+B/2) - JS % is a remainder, hence the +B/%B
-      // dance
-      const wrapAxis = (v, B, c) => {
-        const h = B / 2;
-        return c - h + ((((v - c + h) % B) + B) % B);
-      };
-      function snowStep(dt) {
-        snowT += dt;
-        const { pos, spd, ph, N } = snow,
-          c = camera.position;
-        const gust =
-          0.35 + 0.25 * Math.sin(snowT * 0.21) + 0.15 * Math.sin(snowT * 0.73); // drifting wind, m/s
-        for (let i = 0; i < N; i++) {
-          const k = i * 3;
-          pos[k] += (gust + 0.3 * Math.sin(snowT * 1.3 + ph[i])) * dt; // wind + per-flake sway
-          pos[k + 1] -= spd[i] * dt;
-          pos[k + 2] += 0.12 * Math.sin(snowT * 0.9 + ph[i] * 1.7) * dt;
-          pos[k] = wrapAxis(pos[k], SNOW_B[0], c.x);
-          pos[k + 1] = wrapAxis(pos[k + 1], SNOW_B[1], c.y);
-          pos[k + 2] = wrapAxis(pos[k + 2], SNOW_B[2], c.z);
-        }
-        snow.pts.geometry.attributes.position.needsUpdate = true;
-      }
-
-      // Flattened sphere blobs: low mounds along the kerb, piles against the
-      // walls, sidewalk patches.
-      const driftXM = [];
-      function blob(x, z, rx, rz, ry) {
-        dummy.position.set(x, ry * 0.45, z);
-        dummy.rotation.set(0, trand() * 6.283, 0);
-        dummy.scale.set(rx, ry, rz);
-        dummy.updateMatrix();
-        driftXM.push(dummy.matrix.clone());
-      }
-      for (let z = 5; z < 450; z += 13) {
-        if (trand() > 0.5) continue; // patchy: drifts "местами", not everywhere
-        const s = trand() < 0.5 ? 1 : -1;
-        if (s > 0 && z > 176 && z < 190) continue; // keep the girls+tiger spot clear
-        if (s < 0 && z > 245 && z < 256) continue; // keep the frozen croc spot clear
-        const r = trand();
-        if (r < 0.4) {
-          // snow banked along the kerb edge
-          const x = s * (HALF - 0.4);
-          blob(
-            x + tR(-0.3, 0.3),
-            z + tR(-1.5, 1.5),
-            tR(1.1, 1.8),
-            tR(0.5, 0.9),
-            tR(0.14, 0.24),
-          );
-          blob(
-            x + tR(-0.5, 0.2),
-            z + tR(-2.5, 2.5),
-            tR(0.7, 1.2),
-            tR(0.4, 0.7),
-            tR(0.1, 0.18),
-          );
-        } else if (r < 0.75) {
-          // pile footed against the wall
-          const x = s * (WALLX - 0.7);
-          blob(
-            x + tR(-0.2, 0.2),
-            z + tR(-1.5, 1.5),
-            tR(0.9, 1.5),
-            tR(0.8, 1.4),
-            tR(0.16, 0.3),
-          );
-          if (trand() < 0.5)
-            blob(
-              x + tR(-0.3, 0.1),
-              z + tR(-2.2, 2.2),
-              tR(0.5, 0.9),
-              tR(0.5, 0.9),
-              tR(0.1, 0.2),
-            );
-        } else {
-          // loose patch mid-sidewalk
-          blob(
-            s * tR(HALF + 1.3, HALF + 3.0),
-            z + tR(-1, 1),
-            tR(0.6, 1.1),
-            tR(0.4, 0.8),
-            tR(0.07, 0.13),
-          );
-        }
-      }
-      // solids were spread into the scene earlier; add this one directly
-      scene.add(inst(new THREE.SphereGeometry(1, 12, 8), Msnow, driftXM));
-
       /* ================= mode + auto tour ================= */
       // Default mode: guided walk down the street; manual input is ignored
       // while auto is on.
@@ -4004,7 +3882,6 @@
         thkCd = document.getElementById('thkCdots');
       const thkCds = [...thkCd.children];
       const tour = {
-        ph: 0,
         t: 0,
         dur: 1,
         yaw0: 0,
@@ -4076,6 +3953,12 @@
         camera.updateProjectionMatrix();
         return k >= 1;
       }
+      // apply fov to module state and camera together
+      const setFov = (v) => {
+        fov = v;
+        camera.fov = v;
+        camera.updateProjectionMatrix();
+      };
       // world pos -> screen px; shared by __sim.project and the thought bubbles
       function toScreen(x, y, z) {
         camera.updateMatrixWorld();
@@ -4213,102 +4096,106 @@
         thkCd.classList.remove('show');
       }
 
-      /* phases: 0 cruise -> 1 turn to the girls 1.5s -> 2 zoom 25 1s -> 3 hold 7s ->
-   4 turn to Santa 1s (zoom kept) -> 5 hold 5s -> 6 release forward+normal zoom 1s ->
-   7 cruise to the frozen croc -> 8 aim + zoom croc 1.5s -> 9 hold 7s + croc
-   thought -> 10 forward+normal zoom 1.2s -> 11 cruise to the tree ->
-   12 aim star 0.5s -> 13 final hold + fireworks */
+      /* Auto tour = data + interpreter. Each stop row: cruise to cruiseZ,
+   then sequential aim/zoom eases, then a hold (onShow/onHide bracket it),
+   then an optional release ease back to the forward pose. clear =
+   [side, z0, z1]: ground kept drift-free at that stop (see stopClear). */
+      const TOUR_SPEED = 6;
+      const FORWARD = [Math.PI, -0.02, 60]; // neutral street-facing pose
+      const STOPS = [
+        {
+          cruiseZ: STOP_Z,
+          ease: [
+            () => ({ ...aimAt(...GIRL), fov, dur: 1.5 }),
+            () => ({ yaw, pitch, fov: fitFov(25, HGIRL), dur: 1 }),
+          ],
+          hold: 7,
+          onShow: showThink,
+          onHide: hideThink,
+          clear: [1, 176, 190],
+        },
+        {
+          // already in position after the girls hold: goes straight to aim
+          cruiseZ: STOP_Z,
+          ease: [() => ({ ...aimAt(...SANTA), fov: 25, dur: 1 })],
+          hold: 5,
+          onShow: showSanta,
+          onHide: hideSanta,
+          release: [...FORWARD, 1],
+        },
+        {
+          cruiseZ: CROC_Z,
+          ease: [
+            () => ({ ...aimAt(...CROC), fov: fitFov(28, HCROC), dur: 1.5 }),
+          ],
+          hold: 7,
+          onShow: showCroc,
+          onHide: hideCroc,
+          clear: [-1, 245, 256],
+          release: [...FORWARD, 1.2],
+        },
+        {
+          cruiseZ: TREE_Z,
+          ease: [() => ({ ...aimAt(...STAR), fov, dur: 0.5 })],
+          hold: 3,
+          onShow: () => (fwOn = true),
+          onHide: () => greetEl.classList.add('show'),
+        },
+      ];
+      const stopClear = (side, z) =>
+        STOPS.some(
+          (r) =>
+            r.clear && side === r.clear[0] && z > r.clear[1] && z < r.clear[2],
+        );
+
+      // player state: stop index, ease index inside the stop, stage
+      let si = 0,
+        ei = 0,
+        stage = 'cruise';
+      function startEase() {
+        const s = STOPS[si];
+        if (!s.ease[ei]) {
+          stage = 'hold';
+          tour.t = 0;
+          s.onShow();
+          return;
+        }
+        const g = s.ease[ei]();
+        easeTo(g.yaw, g.pitch, g.fov, g.dur);
+        stage = 'ease';
+      }
+      function enterStop() {
+        ei = 0;
+        if (camera.position.z >= STOPS[si].cruiseZ) startEase();
+        else stage = 'cruise';
+      }
+      function nextStop() {
+        if (++si < STOPS.length) enterStop();
+        else stage = 'done';
+      }
       function tourStep(dt) {
-        switch (tour.ph) {
-          case 0:
-            camera.position.z = Math.min(STOP_Z, camera.position.z + 6 * dt);
-            if (camera.position.z >= STOP_Z) {
-              const a = aimAt(GIRL[0], GIRL[1], GIRL[2]);
-              easeTo(a.yaw, a.pitch, fov, 1.5);
-              tour.ph = 1;
-            }
-            break;
-          case 1:
-            if (aimStep(dt)) {
-              easeTo(yaw, pitch, fitFov(25, HGIRL), 1);
-              tour.ph = 2;
-            }
-            break;
-          case 2:
-            if (aimStep(dt)) {
-              tour.ph = 3;
-              tour.t = 0;
-              showThink();
-            }
-            break;
-          case 3:
-            if ((tour.t += dt) >= 7) {
-              hideThink();
-              const a = aimAt(SANTA[0], SANTA[1], SANTA[2]);
-              easeTo(a.yaw, a.pitch, 25, 1);
-              tour.ph = 4;
-            }
-            break;
-          case 4:
-            if (aimStep(dt)) {
-              tour.ph = 5;
-              tour.t = 0;
-              showSanta();
-            }
-            break;
-          case 5:
-            if ((tour.t += dt) >= 5) {
-              hideSanta();
-              easeTo(Math.PI, -0.02, 60, 1);
-              tour.ph = 6;
-            }
-            break;
-          case 6:
-            if (aimStep(dt)) tour.ph = 7;
-            break;
-          case 7:
-            camera.position.z = Math.min(CROC_Z, camera.position.z + 6 * dt);
-            if (camera.position.z >= CROC_Z) {
-              const a = aimAt(CROC[0], CROC[1], CROC[2]);
-              easeTo(a.yaw, a.pitch, fitFov(28, HCROC), 1.5);
-              tour.ph = 8;
-            }
-            break;
-          case 8:
-            if (aimStep(dt)) {
-              tour.ph = 9;
-              tour.t = 0;
-              showCroc();
-            }
-            break;
-          case 9:
-            if ((tour.t += dt) >= 7) {
-              hideCroc();
-              easeTo(Math.PI, -0.02, 60, 1.2);
-              tour.ph = 10;
-            }
-            break;
-          case 10:
-            if (aimStep(dt)) tour.ph = 11;
-            break;
-          case 11:
-            camera.position.z = Math.min(TREE_Z, camera.position.z + 6 * dt);
-            if (camera.position.z >= TREE_Z) {
-              const a = aimAt(STAR[0], STAR[1], STAR[2]);
-              easeTo(a.yaw, a.pitch, fov, 0.5);
-              tour.ph = 12;
-            }
-            break;
-          case 12:
-            if (aimStep(dt)) {
-              tour.ph = 13;
-              fw.t = 0;
-              fw.next = 0;
-            }
-            break;
-          case 13:
-            if ((tour.t += dt) >= 3) greetEl.classList.add('show');
-            break;
+        const s = STOPS[si];
+        if (stage === 'cruise') {
+          camera.position.z = Math.min(
+            s.cruiseZ,
+            camera.position.z + TOUR_SPEED * dt,
+          );
+          if (camera.position.z >= s.cruiseZ) startEase();
+        } else if (stage === 'ease') {
+          if (aimStep(dt)) {
+            ei++;
+            startEase();
+          }
+        } else if (stage === 'hold') {
+          if ((tour.t += dt) >= s.hold) {
+            s.onHide();
+            if (s.release) {
+              stage = 'release';
+              easeTo(...s.release);
+            } else nextStop();
+          }
+        } else if (stage === 'release') {
+          if (aimStep(dt)) nextStop();
         }
       }
 
@@ -4320,8 +4207,8 @@
         fov = 60;
         camera.fov = fov;
         camera.updateProjectionMatrix();
-        tour.ph = 0;
-        tour.t = 0;
+        si = 0;
+        enterStop();
         fwClear();
         greetEl.classList.remove('show');
         hideThink();
@@ -4337,6 +4224,131 @@
         auto = !auto;
         resetCam();
       });
+
+      /* ================= snow ================= */
+      // Moderate snowfall in a camera-centred torus (positions wrap on every
+      // axis, so the field is endless while walking) + patchy small drifts
+      // painted on the ground.
+      const SNOW_B = [70, 26, 70]; // wrap size per axis, camera stays centred
+      const snow = (() => {
+        const N = 5000,
+          pos = new Float32Array(N * 3),
+          spd = new Float32Array(N),
+          ph = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          pos[i * 3] = tR(-35, 35);
+          pos[i * 3 + 1] = tR(0, 26);
+          pos[i * 3 + 2] = tR(-10, 55);
+          spd[i] = tR(0.8, 2.0);
+          ph[i] = trand() * 6.283;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const pts = new THREE.Points(
+          geo,
+          new THREE.PointsMaterial({
+            color: 0xf2f6ff,
+            map: tSpark,
+            size: 0.13,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+            sizeAttenuation: true,
+          }),
+        );
+        pts.frustumCulled = false;
+        scene.add(pts);
+        return { pts, pos, spd, ph, N };
+      })();
+      let snowT = 0;
+      // keep v inside [c-B/2, c+B/2) - JS % is a remainder, hence the +B/%B
+      // dance
+      const wrapAxis = (v, B, c) => {
+        const h = B / 2;
+        return c - h + ((((v - c + h) % B) + B) % B);
+      };
+      function snowStep(dt) {
+        snowT += dt;
+        const { pos, spd, ph, N } = snow,
+          c = camera.position;
+        const gust =
+          0.35 + 0.25 * Math.sin(snowT * 0.21) + 0.15 * Math.sin(snowT * 0.73); // drifting wind, m/s
+        for (let i = 0; i < N; i++) {
+          const k = i * 3;
+          pos[k] += (gust + 0.3 * Math.sin(snowT * 1.3 + ph[i])) * dt; // wind + per-flake sway
+          pos[k + 1] -= spd[i] * dt;
+          pos[k + 2] += 0.12 * Math.sin(snowT * 0.9 + ph[i] * 1.7) * dt;
+          pos[k] = wrapAxis(pos[k], SNOW_B[0], c.x);
+          pos[k + 1] = wrapAxis(pos[k + 1], SNOW_B[1], c.y);
+          pos[k + 2] = wrapAxis(pos[k + 2], SNOW_B[2], c.z);
+        }
+        snow.pts.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // Flattened sphere blobs: low mounds along the kerb, piles against the
+      // walls, sidewalk patches.
+      const driftXM = [];
+      function blob(x, z, rx, rz, ry) {
+        dummy.position.set(x, ry * 0.45, z);
+        dummy.rotation.set(0, trand() * 6.283, 0);
+        dummy.scale.set(rx, ry, rz);
+        dummy.updateMatrix();
+        driftXM.push(dummy.matrix.clone());
+      }
+      for (let z = 5; z < 450; z += 13) {
+        if (trand() > 0.5) continue; // patchy: drifts "местами", not everywhere
+        const s = trand() < 0.5 ? 1 : -1;
+        // tour stops own their drift-free ground (STOPS clear ranges)
+        if (stopClear(s, z)) continue;
+        const r = trand();
+        if (r < 0.4) {
+          // snow banked along the kerb edge
+          const x = s * (HALF - 0.4);
+          blob(
+            x + tR(-0.3, 0.3),
+            z + tR(-1.5, 1.5),
+            tR(1.1, 1.8),
+            tR(0.5, 0.9),
+            tR(0.14, 0.24),
+          );
+          blob(
+            x + tR(-0.5, 0.2),
+            z + tR(-2.5, 2.5),
+            tR(0.7, 1.2),
+            tR(0.4, 0.7),
+            tR(0.1, 0.18),
+          );
+        } else if (r < 0.75) {
+          // pile footed against the wall
+          const x = s * (WALLX - 0.7);
+          blob(
+            x + tR(-0.2, 0.2),
+            z + tR(-1.5, 1.5),
+            tR(0.9, 1.5),
+            tR(0.8, 1.4),
+            tR(0.16, 0.3),
+          );
+          if (trand() < 0.5)
+            blob(
+              x + tR(-0.3, 0.1),
+              z + tR(-2.2, 2.2),
+              tR(0.5, 0.9),
+              tR(0.5, 0.9),
+              tR(0.1, 0.2),
+            );
+        } else {
+          // loose patch mid-sidewalk
+          blob(
+            s * tR(HALF + 1.3, HALF + 3.0),
+            z + tR(-1, 1),
+            tR(0.6, 1.1),
+            tR(0.4, 0.8),
+            tR(0.07, 0.13),
+          );
+        }
+      }
+      // solids were spread into the scene earlier; add this one directly
+      scene.add(inst(new THREE.SphereGeometry(1, 12, 8), Msnow, driftXM));
 
       /* ================= sim hooks + loop ================= */
       resetCam();
@@ -4357,7 +4369,7 @@
         }
         if (auto) {
           tourStep(dt);
-          if (tour.ph === 13) fwStep(dt);
+          if (fwOn) fwStep(dt);
         }
         snowStep(dt);
         camera.rotation.order = 'YXZ';
@@ -4449,67 +4461,32 @@
         },
         project: toScreen,
         zoom(v) {
-          fov = THREE.MathUtils.clamp(v, 25, 75);
-          camera.fov = fov;
-          camera.updateProjectionMatrix();
+          setFov(THREE.MathUtils.clamp(v, 25, 75));
         },
-        // dev hook: jump the auto tour to a phase (0 = restart), for scene
-        // checks
-        setTour(n) {
+        // dev hook: where the player currently is in the run
+        get tour() {
+          return { stop: si, stage };
+        },
+        // dev hook: jump the auto tour to stop i (0-3), settled in its
+        // hold pose with its thought showing
+        setTour(i) {
           fwClear();
           hideThink();
           hideSanta();
           hideCroc();
-          camera.position.set(
-            0,
-            1.7,
-            n < 7 ? STOP_Z : n < 11 ? CROC_Z : TREE_Z,
-          );
-          tour.ph = n;
+          greetEl.classList.remove('show');
+          si = i;
+          const s = STOPS[i];
+          camera.position.set(0, 1.7, s.cruiseZ);
+          for (const f of s.ease) {
+            const g = f();
+            yaw = g.yaw;
+            pitch = g.pitch;
+            setFov(g.fov);
+          }
+          stage = 'hold';
           tour.t = 0;
-          const pose = (p, f) => {
-            const a = aimAt(p[0], p[1], p[2]);
-            yaw = a.yaw;
-            pitch = a.pitch;
-            fov = f;
-            camera.fov = f;
-            camera.updateProjectionMatrix();
-          };
-          if (n <= 1 || n === 7) {
-            yaw = Math.PI;
-            pitch = -0.02;
-            fov = 60;
-            camera.fov = 60;
-            camera.updateProjectionMatrix();
-            if (n === 1) {
-              const a = aimAt(GIRL[0], GIRL[1], GIRL[2]);
-              easeTo(a.yaw, a.pitch, 60, 1.5);
-            }
-          } else if (n === 2) {
-            pose(GIRL, 60);
-            easeTo(yaw, pitch, fitFov(25, HGIRL), 1);
-          } else if (n === 3) {
-            pose(GIRL, fitFov(25, HGIRL));
-            showThink();
-          } else if (n === 4) {
-            pose(GIRL, 25);
-            const a = aimAt(SANTA[0], SANTA[1], SANTA[2]);
-            easeTo(a.yaw, a.pitch, 25, 1);
-          } else if (n === 5) {
-            pose(SANTA, 25);
-            showSanta();
-          } else if (n === 6) {
-            pose(SANTA, 25);
-            easeTo(Math.PI, -0.02, 60, 1);
-          } else if (n === 8) {
-            pose(CROC, fitFov(28, HCROC));
-          } else if (n === 9) {
-            pose(CROC, fitFov(28, HCROC));
-            showCroc();
-          } else if (n === 10) {
-            pose(CROC, 28);
-            easeTo(Math.PI, -0.02, 60, 1.2);
-          } else pose(STAR, 60);
+          s.onShow();
         },
       };
     </script>
