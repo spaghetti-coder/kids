@@ -3979,16 +3979,14 @@
       const BUTT = [-10.7, 8.45, 183.4];
       // frozen croc skull top: local (0,0.345,0.935) through crocGroup's
       // rotY=-0.75PI at (-4.1,0,249); the bubble floats ~0.5 m above it
-      const CROCH = [-4.76, 0.4, 248.34];
+      const CROCH = [-4.76, 0.4, 248.34],
+        CROC_TOP = [CROCH[0], CROCH[1] + 0.5, CROCH[2]];
       // older + little sister head tops: shared bubble gets one dot chain per
       // girl
       const HEADS = [
         [6.7, 1.6, 183],
         [6.78, 1.15, 183.63],
       ];
-      let thkOn = false,
-        santaOn = false,
-        crocOn = false;
       const TCH = [0.04, 0.27, 0.5, 0.72, 0.93],
         TDOT = [7, 10, 14, 19, 26];
       // comic tail: 5 tight dots on a bezier arc from thinker up to the bubble,
@@ -4013,88 +4011,74 @@
         x: Math.min(Math.max(p.x, 8 + w / 2), innerWidth - 8 - w / 2),
         y: Math.min(Math.max(p.y, 8 + h), innerHeight - 8 - pad),
       });
-      function placeThink() {
-        const a = inView(
-            toScreen(...THK[0]),
-            thkG.offsetWidth,
-            thkG.offsetHeight,
-          ),
-          b = inView(
-            toScreen(...THK[1]),
-            thkT.offsetWidth,
-            thkT.offsetHeight,
-            46,
+      /* --- Thought-bubble module: bubbles placed from world anchors with
+         bezier dot-chain tails; one makeBubble per kind of thinker.
+         cfg: { el, dotsEl, anchor, pad, chains: [{ from, side, bow, dots,
+         base }] }; side = x-attach as a fraction of half-width (0 = center).
+         show() places before revealing so a bubble never jumps on screen. */
+      function makeBubble(cfg) {
+        let on = false;
+        const place = () => {
+          const a = inView(
+            toScreen(...cfg.anchor),
+            cfg.el.offsetWidth,
+            cfg.el.offsetHeight,
+            cfg.pad ?? 0,
           );
-        thkG.style.left = a.x + 'px';
-        thkG.style.top = a.y + 'px';
-        thkT.style.left = b.x + 'px';
-        thkT.style.top = b.y + 'px';
-        const half = thkG.offsetWidth / 2;
-        HEADS.forEach((h, i) =>
-          chain(
-            toScreen(...h),
-            { x: a.x + (i ? 0.45 : -0.45) * half, y: a.y },
-            i ? 1 : -1,
-            thkDs,
-            i * 5,
-          ),
-        );
+          cfg.el.style.left = a.x + 'px';
+          cfg.el.style.top = a.y + 'px';
+          const half = cfg.el.offsetWidth / 2;
+          for (const c of cfg.chains ?? [])
+            chain(
+              toScreen(...c.from),
+              { x: a.x + c.side * half, y: a.y },
+              c.bow,
+              c.dots,
+              c.base ?? 0,
+            );
+        };
+        return {
+          show: () => {
+            on = true;
+            place();
+            cfg.el.classList.add('show');
+            cfg.dotsEl?.classList.add('show');
+          },
+          hide: () => {
+            on = false;
+            cfg.el.classList.remove('show');
+            cfg.dotsEl?.classList.remove('show');
+          },
+          update: () => {
+            if (on) place();
+          },
+        };
       }
-      function placeSanta() {
-        const a = inView(
-          toScreen(...THK[2]),
-          thkS.offsetWidth,
-          thkS.offsetHeight,
-        );
-        thkS.style.left = a.x + 'px';
-        thkS.style.top = a.y + 'px';
-        chain(toScreen(...BUTT), { x: a.x, y: a.y }, 1, thkSds, 0);
-      }
-      function showThink() {
-        thkOn = true;
-        placeThink();
-        thkG.classList.add('show');
-        thkT.classList.add('show');
-        thkD.classList.add('show');
-      }
-      function hideThink() {
-        thkOn = false;
-        thkG.classList.remove('show');
-        thkT.classList.remove('show');
-        thkD.classList.remove('show');
-      }
-      function showSanta() {
-        santaOn = true;
-        placeSanta();
-        thkS.classList.add('show');
-        thkSd.classList.add('show');
-      }
-      function hideSanta() {
-        santaOn = false;
-        thkS.classList.remove('show');
-        thkSd.classList.remove('show');
-      }
-      function placeCroc() {
-        const a = inView(
-          toScreen(CROCH[0], CROCH[1] + 0.5, CROCH[2]),
-          thkC.offsetWidth,
-          thkC.offsetHeight,
-        );
-        thkC.style.left = a.x + 'px';
-        thkC.style.top = a.y + 'px';
-        chain(toScreen(...CROCH), { x: a.x, y: a.y }, 1, thkCds, 0);
-      }
-      function showCroc() {
-        crocOn = true;
-        placeCroc();
-        thkC.classList.add('show');
-        thkCd.classList.add('show');
-      }
-      function hideCroc() {
-        crocOn = false;
-        thkC.classList.remove('show');
-        thkCd.classList.remove('show');
-      }
+      const bubGirl = makeBubble({
+        el: thkG,
+        dotsEl: thkD,
+        anchor: THK[0],
+        chains: [
+          { from: HEADS[0], side: -0.45, bow: -1, dots: thkDs, base: 0 },
+          { from: HEADS[1], side: 0.45, bow: 1, dots: thkDs, base: 5 },
+        ],
+      });
+      const bubTiger = makeBubble({ el: thkT, anchor: THK[1], pad: 46 });
+      const bubSanta = makeBubble({
+        el: thkS,
+        dotsEl: thkSd,
+        anchor: THK[2],
+        chains: [{ from: BUTT, side: 0, bow: 1, dots: thkSds }],
+      });
+      const bubCroc = makeBubble({
+        el: thkC,
+        dotsEl: thkCd,
+        anchor: CROC_TOP,
+        chains: [{ from: CROCH, side: 0, bow: 1, dots: thkCds }],
+      });
+      const bubbles = [bubGirl, bubTiger, bubSanta, bubCroc];
+      const bubblesUpdate = () => bubbles.forEach((b) => b.update());
+      const bubblesHideAll = () => bubbles.forEach((b) => b.hide());
 
       /* Auto tour = data + interpreter. Each stop row: cruise to cruiseZ,
    then sequential aim/zoom eases, then a hold (onShow/onHide bracket it),
@@ -4110,8 +4094,14 @@
             () => ({ yaw, pitch, fov: fitFov(25, HGIRL), dur: 1 }),
           ],
           hold: 7,
-          onShow: showThink,
-          onHide: hideThink,
+          onShow: () => {
+            bubGirl.show();
+            bubTiger.show();
+          },
+          onHide: () => {
+            bubGirl.hide();
+            bubTiger.hide();
+          },
           clear: [1, 176, 190],
         },
         {
@@ -4119,8 +4109,8 @@
           cruiseZ: STOP_Z,
           ease: [() => ({ ...aimAt(...SANTA), fov: 25, dur: 1 })],
           hold: 5,
-          onShow: showSanta,
-          onHide: hideSanta,
+          onShow: bubSanta.show,
+          onHide: bubSanta.hide,
           release: [...FORWARD, 1],
         },
         {
@@ -4129,8 +4119,8 @@
             () => ({ ...aimAt(...CROC), fov: fitFov(28, HCROC), dur: 1.5 }),
           ],
           hold: 7,
-          onShow: showCroc,
-          onHide: hideCroc,
+          onShow: bubCroc.show,
+          onHide: bubCroc.hide,
           clear: [-1, 245, 256],
           release: [...FORWARD, 1.2],
         },
@@ -4211,9 +4201,7 @@
         enterStop();
         fwClear();
         greetEl.classList.remove('show');
-        hideThink();
-        hideSanta();
-        hideCroc();
+        bubblesHideAll();
         ptrs.clear();
         pinchD = 0;
         prevMid = null;
@@ -4376,9 +4364,7 @@
         camera.rotation.y = yaw;
         camera.rotation.x = pitch;
         camera.rotation.z = 0;
-        if (thkOn) placeThink();
-        if (santaOn) placeSanta();
-        if (crocOn) placeCroc();
+        bubblesUpdate();
         // garland + tree lights twinkle
         const tt = now * 0.001;
         for (const [mesh, xf] of [
@@ -4471,9 +4457,7 @@
         // hold pose with its thought showing
         setTour(i) {
           fwClear();
-          hideThink();
-          hideSanta();
-          hideCroc();
+          bubblesHideAll();
           greetEl.classList.remove('show');
           si = i;
           const s = STOPS[i];
