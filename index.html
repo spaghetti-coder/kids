@@ -166,13 +166,6 @@ function decalC(){const S=256,c=cv(S,S),g=c.getContext('2d');
   const gr=g.createRadialGradient(S/2,S/2,6,S/2,S/2,S/2);
   gr.addColorStop(0,'rgba(255,196,120,1)');gr.addColorStop(.4,'rgba(255,150,70,.32)');gr.addColorStop(1,'rgba(0,0,0,0)');
   g.fillStyle=gr;g.fillRect(0,0,S,S);return c}
-function cmarkC(kind){const c=cv(144,576),g=c.getContext('2d');
-  g.clearRect(0,0,144,576);
-  if(kind==='t'){g.fillStyle='rgba(238,238,232,.85)';g.font='bold 260px Arial';g.textAlign='center';g.textBaseline='middle';
-    g.save();g.translate(72,288);g.rotate(-Math.PI/2);g.fillText('C.54',0,0);g.restore()}
-  else{g.fillStyle='rgba(238,238,232,.85)';g.beginPath();g.moveTo(72,40);g.lineTo(122,190);g.lineTo(88,190);
-    g.lineTo(88,536);g.lineTo(56,536);g.lineTo(56,190);g.lineTo(22,190);g.closePath();g.fill()}
-  return c}
 function hcapC(){const c=cv(220,300),g=c.getContext('2d');
   g.fillStyle='#1c53a8';g.fillRect(0,0,220,300);
   g.lineWidth=10;g.strokeStyle='#f2c230';g.strokeRect(8,8,204,284);
@@ -310,8 +303,6 @@ const M={
   walk:new THREE.MeshStandardMaterial({map:tex(concreteC(),1,1),roughness:1}),
   curb:new THREE.MeshStandardMaterial({map:tex(concreteC(185,215),1,1),roughness:1}),
   ground:new THREE.MeshStandardMaterial({map:tex(concreteC(70,95),18,30),roughness:1}),
-  mark:new THREE.MeshBasicMaterial({map:tex(cmarkC('t')),transparent:true,opacity:.5,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),
-  arrow:new THREE.MeshBasicMaterial({map:tex(cmarkC('a')),transparent:true,opacity:.5,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),
   hump:new THREE.MeshStandardMaterial({color:0x3c3d43,roughness:1}),
   hcap:new THREE.MeshBasicMaterial({map:tex(hcapC()),transparent:true}),
   win:new THREE.MeshStandardMaterial({map:tWin,roughness:.35,metalness:.1}),
@@ -459,10 +450,6 @@ for(const s of[-1,1]){
 const gg=new THREE.PlaneGeometry(1,1);gg.rotateX(-Math.PI/2);
 const ground=new THREE.Mesh(gg,M.ground);ground.scale.set(140,1,LEN+80);ground.position.set(0,-0.06,LEN/2);addM(ground);
 
-// markings: C.54 + arrows
-for(const mz of[28,140,186,252,318,392,436]){
-  const p=new THREE.Mesh(new THREE.PlaneGeometry(1.4,5.6),M.mark);p.rotation.x=-Math.PI/2;p.position.set(3.4,0.02,mz);addM(p)}
-for(const z of[104,196,300,380]){const p=new THREE.Mesh(new THREE.PlaneGeometry(0.7,3.4),M.arrow);p.rotation.x=-Math.PI/2;p.position.set(-3.6,0.02,z);addM(p)}
 // yellow centerlines mid-block
 const yline=new THREE.MeshStandardMaterial({color:0xb9a02a,roughness:1});
 for(const[a,b]of[[30,105],[230,320],[345,440]]){const p=new THREE.Mesh(new THREE.PlaneGeometry(0.14,b-a),yline);p.rotation.x=-Math.PI/2;p.position.set(0.3,0.015,(a+b)/2);addM(p)}
