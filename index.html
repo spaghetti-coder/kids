@@ -2095,6 +2095,33 @@
           new THREE.Vector3(HALF + 0.9, 7.2, z),
         ]);
       }
+      /* --- lamp light pool --- */
+      // 6 nearest lamp heads light up; reset() re-pools on camera jumps.
+      const lightPool = (() => {
+        let last = null;
+        return {
+          step(cz) {
+            const near = lampPos
+              .map((_, i) => i)
+              .sort(
+                (a, b) =>
+                  Math.abs(cz - lampPos[a][0]) - Math.abs(cz - lampPos[b][0]),
+              )
+              .slice(0, 6);
+            const idx = near.join(',');
+            if (idx === last) return;
+            last = idx;
+            near.forEach((li, i) => {
+              const [z, s] = lampPos[li];
+              pool[i].position.set(s * (HALF - 0.8), 7.3, z);
+              pool[i].intensity = 115;
+            });
+          },
+          reset() {
+            last = null;
+          },
+        };
+      })();
 
       /* --- vegetation --- */
       function palm(z, side, xo) {
@@ -2377,7 +2404,15 @@
           hip.add(boot);
           legs.push({ hip, ph });
         }
-        return { group: g, anchors: { butt }, legs };
+        return {
+          group: g,
+          anchors: { butt },
+          // legs arc over the sill, offset phases
+          step(tt) {
+            for (const { hip, ph } of legs)
+              hip.rotation.z = -1.57 + 0.4 * Math.sin(tt * 6.283 + ph);
+          },
+        };
       }
       const santaB = santaBuild();
       cast.place('santa', santaB, { x: -10.9, y: 7.8, z: 183.4 });
@@ -3355,7 +3390,6 @@
         present(-1.7, z - 2.5, 0.9, 0.8, 0.9, 0x2f4d8a);
       }
       bigTree(460);
-      const _bc = new THREE.Color();
 
       /* --- instanced meshes --- */
       function inst(geo, mat, arr) {
@@ -3376,6 +3410,30 @@
       inst(winGeo, M.door, doorM);
       inst(unitBox, M.bars, barsM);
       inst(unitBox, M.barsTeal, barsTealM);
+      /* --- garland + tree lights twinkle --- */
+      const twinkle = (() => {
+        const _bc = new THREE.Color();
+        const sets = [
+          [bulbMesh, bulbXf],
+          [treeBulbMesh, treeXf],
+        ];
+        return {
+          step(tt) {
+            for (const [mesh, xf] of sets) {
+              for (let i = 0; i < xf.length; i++) {
+                const b = xf[i];
+                mesh.setColorAt(
+                  i,
+                  _bc
+                    .copy(b.c)
+                    .multiplyScalar(0.72 + 0.28 * Math.sin(tt * b.f + b.ph)),
+                );
+              }
+              mesh.instanceColor.needsUpdate = true;
+            }
+          },
+        };
+      })();
 
       // no merge: draw calls already fine
       scene.add(...solids);
@@ -3997,7 +4055,6 @@
           step(dt) {
             if (!auto) return;
             tourStep(dt);
-            fireworks.step(dt);
           },
           get tour() {
             return { stop: si, stage };
@@ -4147,7 +4204,6 @@
 
       /* --- sim hooks + loop --- */
       director.reset();
-      let lastPool = -1;
       let acc = 0,
         frames = 0,
         fps = 0,
@@ -4163,50 +4219,17 @@
           acc = 0;
         }
         director.step(dt);
+        fireworks.step(dt);
         snowStep(dt);
         camera.rotation.order = 'YXZ';
         camera.rotation.y = yaw;
         camera.rotation.x = pitch;
         camera.rotation.z = 0;
         bubbles.update();
-        // garland + tree lights twinkle
         const tt = now * 0.001;
-        for (const [mesh, xf] of [
-          [bulbMesh, bulbXf],
-          [treeBulbMesh, treeXf],
-        ]) {
-          for (let i = 0; i < xf.length; i++) {
-            const b = xf[i];
-            mesh.setColorAt(
-              i,
-              _bc
-                .copy(b.c)
-                .multiplyScalar(0.72 + 0.28 * Math.sin(tt * b.f + b.ph)),
-            );
-          }
-          mesh.instanceColor.needsUpdate = true;
-        }
-        // Santa kicks: legs arc over the sill, offset phases
-        for (const l of santaB.legs)
-          l.hip.rotation.z = -1.57 + 0.4 * Math.sin(tt * 6.283 + l.ph);
-        // point-light pool -> 6 nearest lamps
-        const cz = camera.position.z;
-        const near = lampPos
-          .map((_, i) => i)
-          .sort(
-            (a, b) =>
-              Math.abs(cz - lampPos[a][0]) - Math.abs(cz - lampPos[b][0]),
-          )
-          .slice(0, 6);
-        const idx = near.join(',');
-        if (idx !== lastPool) {
-          lastPool = idx;
-          near.forEach((li, i) => {
-            const [z, s] = lampPos[li];
-            pool[i].position.set(s * (HALF - 0.8), 7.3, z);
-            pool[i].intensity = 115;
-          });
-        } // sit under the lamp head
+        twinkle.step(tt);
+        santaB.step(tt);
+        lightPool.step(camera.position.z);
         renderer.render(scene, camera);
       });
       addEventListener('resize', () => {
@@ -4240,7 +4263,7 @@
         },
         moveTo(z) {
           camera.position.z = THREE.MathUtils.clamp(z, Z_MIN, Z_MAX);
-          lastPool = -1;
+          lightPool.reset();
         },
         setX(x) {
           camera.position.x = THREE.MathUtils.clamp(x, -X_MAX, X_MAX);
