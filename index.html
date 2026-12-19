@@ -163,6 +163,13 @@
         }
       }
     </script>
+    <script>
+      // module + CDN failures need a handler outside the module
+      const err = (m) =>
+        (document.getElementById('err').textContent += m + '\n');
+      window.onerror = err;
+      addEventListener('unhandledrejection', (e) => err(e.reason));
+    </script>
   </head>
   <body>
     <div id="hud">
@@ -188,10 +195,6 @@
     <div id="err"></div>
     <script type="module">
       import * as THREE from 'three';
-      window.onerror = (m) => {
-        const d = document.getElementById('err');
-        d.textContent += m + '\n';
-      };
 
       /* --- utils --- */
       function mulberry32(a) {
@@ -902,6 +905,9 @@
       const cAsphalt = asphaltC();
       const tStucco = tex(cStucco);
       const tStucco2 = tex(cStucco, 2, 2);
+      // clone shares source => canvas uploaded once
+      const tStucco3 = tStucco2.clone();
+      tStucco3.repeat.set(2, 1);
       const tRoof = tex(roofC());
       const tCorr = tex(corrC());
       const tStone = tex(stoneC());
@@ -1350,7 +1356,9 @@
         addM(p);
       }
       // cross paving hints at avenue ends
-      const crossMat = tm(tex(cAsphalt, 6, 3));
+      const crossT = M.asphalt.map.clone();
+      crossT.repeat.set(6, 3);
+      const crossMat = tm(crossT);
       for (const z of [0, 115, 215, 330, 450]) {
         const p = new THREE.Mesh(new THREE.PlaneGeometry(64, 14), crossMat);
         p.rotation.x = -Math.PI / 2;
@@ -1732,6 +1740,7 @@
         );
       }
       function yellowCompoundW(za, zb, side) {
+        const w = zb - za - 2;
         wall(za, zb, side, {
           thk: 0.26,
           h: 2.3,
@@ -1747,17 +1756,25 @@
           zb - 4,
           side,
         );
-        bldg(19, 4.5, 10, M.corr(0x7a4a30), side, za + 2, zb);
+        bldg(w, 4.5, 10, M.corr(0x7a4a30), side, za + 2, zb);
         gableRoof(
           10.4,
-          19,
+          w,
           1.2,
           M.corr(0x5c5f66),
           side * 16,
           (za + zb) / 2 + 1,
           4.5,
         );
-        awning(1.6, 0.12, 17, M.corr(0xc06a3a), side, (za + zb) / 2 + 1, 3.4);
+        awning(
+          1.6,
+          0.12,
+          w - 2,
+          M.corr(0xc06a3a),
+          side,
+          (za + zb) / 2 + 1,
+          3.4,
+        );
         door(0, za + 7, 4.2, 3.4, side);
       }
       function yard45W(za, zb, side) {
@@ -1870,7 +1887,7 @@
           1.5,
           0.1,
           5,
-          tm(tex(cStucco, 2, 1), 1, { color: 0x2f6a44 }),
+          tm(tStucco3, 1, { color: 0x2f6a44 }),
           side,
           za + 3,
           2.6,
@@ -1956,11 +1973,11 @@
           [36, 42, stop],
           [46, 70, greenFenceW],
           [72, 95, terracottaW],
-          [98, 118, yellowCompoundW],
+          [98, 111, yellowCompoundW],
           [119, 138, yard45W],
           [145, 172, grayWallsW],
           [178, 200, brickHallW],
-          [204, 218, pinkHouseW],
+          [204, 211, pinkHouseW],
           [226, 260, greenWallW],
           [238, 244, stop],
           [268, 290, paleHallW],
@@ -1998,7 +2015,7 @@
           0.45,
           Math.max(w, 2.6),
           M.mosaic,
-          (side || 1) * (WALLX - 1.2),
+          side * (WALLX - 1.2),
           (za + zb) / 2,
         );
       }
@@ -2113,9 +2130,13 @@
       /* --- lamp light pool --- */
       // 6 nearest lamp heads light up; reset() re-pools on camera jumps.
       const lightPool = (() => {
-        let last = null;
+        let last = null,
+          lastZ = null;
         return {
           step(cz) {
+            // nearest set changes only past midpoints; skip per-frame sort
+            if (lastZ !== null && Math.abs(cz - lastZ) < 1) return;
+            lastZ = cz;
             const near = lampPos
               .map((_, i) => i)
               .sort(
@@ -2134,6 +2155,7 @@
           },
           reset() {
             last = null;
+            lastZ = null;
           },
         };
       })();
@@ -3577,6 +3599,15 @@
         else walkTo(p.g, e.clientX, e.clientY);
       });
       function endPtr(e) {
+        // mouse buttons share one pointerId; remaining keeps dragging
+        if (e.pointerType === 'mouse' && e.buttons) {
+          const p = ptrs.get(e.pointerId);
+          if (p) {
+            p.mode = e.buttons & 1 ? 'move' : 'look';
+            p.g = p.mode === 'move' ? grabGround(e.clientX, e.clientY) : null;
+          }
+          return;
+        }
         // lift => re-seed pinch/midpoint, re-grab fingers down
         ptrs.delete(e.pointerId);
         pinchD = 0;
@@ -4247,6 +4278,7 @@
         renderer.render(scene, camera);
       });
       addEventListener('resize', () => {
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
         camera.aspect = innerWidth / innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(innerWidth, innerHeight);
