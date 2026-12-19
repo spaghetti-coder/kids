@@ -1042,9 +1042,8 @@
       const dummy = new THREE.Object3D();
       // shared unit box, scaled per box() mesh
       const unitBox = new THREE.BoxGeometry(1, 1, 1);
-      const solids = [];
       function addM(m) {
-        solids.push(m);
+        scene.add(m);
         return m;
       }
       function box(w, h, d, mat, x, z, base = 0) {
@@ -3435,9 +3434,6 @@
         };
       })();
 
-      // no merge: draw calls already fine
-      scene.add(...solids);
-
       /* --- controls --- */
       const canvas = renderer.domElement;
       // screen focal length, px
@@ -4199,8 +4195,7 @@
           );
         }
       }
-      // added after the solids spread => direct add
-      scene.add(inst(new THREE.SphereGeometry(1, 12, 8), Msnow, driftXM));
+      inst(new THREE.SphereGeometry(1, 12, 8), Msnow, driftXM);
 
       /* --- sim hooks + loop --- */
       director.reset();
