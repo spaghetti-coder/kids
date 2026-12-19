@@ -203,19 +203,17 @@
           return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
       }
-      // trand = textures, never reseeded; rand = layout, per-lot
-      // seed => lot geometry = pure fn of bounds.
+      // trand = textures; layout rng = pure fn of bounds, passed explicit.
       const trand = mulberry32(20240614);
       const tR = (a, b) => a + trand() * (b - a);
-      let rand = mulberry32(1);
-      const R = (a, b) => a + rand() * (b - a);
-      const pick = (a) => a[Math.floor(rand() * a.length)];
-      function seed(...n) {
+      const rng = (...n) => {
         let h = 2166136261;
         for (const v of n)
           h = Math.imul(h ^ (Math.round(v * 16) + 65536), 16777619);
-        rand = mulberry32(h >>> 0);
-      }
+        return mulberry32(h >>> 0);
+      };
+      const R = (rnd, a, b) => a + rnd() * (b - a);
+      const pick = (rnd, a) => a[Math.floor(rnd() * a.length)];
       const LEN = 450,
         HALF = 7.5,
         WALLX = 10.8; // z: 0 = Av.43B .. 450 = Av.45C; west=+x east=-x
@@ -1212,9 +1210,9 @@
         dummy.updateMatrix();
       }
       // openings 0.03 proud of the facade plane
-      function win(y, zc, w, h, side, litChance = 0.45) {
+      function win(y, zc, w, h, side, rnd, litChance = 0.45) {
         put(side * (FACE - 0.03), y, zc, w, h, side);
-        (rand() < litChance ? litM : winM).push(dummy.matrix.clone());
+        (rnd() < litChance ? litM : winM).push(dummy.matrix.clone());
       }
       function door(y, zc, w, h, side) {
         doorAt(side * (FACE - 0.03), y, zc, w, h, side);
@@ -1361,66 +1359,68 @@
       }
 
       /* --- buildings --- */
-      function house1(za, zb, side, o = {}) {
+      function house1(za, zb, side, o = {}, rnd) {
         const w = zb - za,
-          dep = o.dep ?? R(12, 15.5),
-          h = o.h ?? R(2.7, 3.3),
+          dep = o.dep ?? R(rnd, 12, 15.5),
+          h = o.h ?? R(rnd, 2.7, 3.3),
           col =
-            o.col ?? pick([0xbfae8e, 0xa9b2a4, 0xcbb7a0, 0x9fb0bd, 0xb99f9f]);
+            o.col ??
+            pick(rnd, [0xbfae8e, 0xa9b2a4, 0xcbb7a0, 0x9fb0bd, 0xb99f9f]);
         bldg(w, h, dep, M.stucco(col), side, za, zb);
         if (o.roof !== false)
           gableRoof(
             dep,
             w,
             1.1,
-            M.roof(o.roofCol ?? pick([0xa0522d, 0x8a4a30, 0x7a7a80])),
+            M.roof(o.roofCol ?? pick(rnd, [0xa0522d, 0x8a4a30, 0x7a7a80])),
             side * (FACE + dep / 2),
             (za + zb) / 2,
             h,
           );
         const qz1 = za + w * 0.26,
           qz2 = zb - w * 0.26;
-        win(1.6, qz1, 1.1, 1.25, side);
-        win(1.6, qz2, 1.1, 1.25, side);
+        win(1.6, qz1, 1.1, 1.25, side, rnd);
+        win(1.6, qz2, 1.1, 1.25, side, rnd);
         door(0, (za + zb) / 2, 1.0, 2.1, side);
         if (!o.noWall) {
           wall(za, zb, side, {
-            h: R(1.8, 2.1),
+            h: R(rnd, 1.8, 2.1),
             mat: M.stucco(o.wallCol ?? 0x8f8f96),
           });
           doorAt(side * (WALLX - 0.33), 0, (za + zb) / 2, 2.4, 1.8, side);
         }
       }
-      function house2(za, zb, side, o = {}) {
+      function house2(za, zb, side, o = {}, rnd) {
         const w = zb - za,
-          dep = o.dep ?? R(10, 13),
-          h = o.h ?? R(5.8, 6.6),
+          dep = o.dep ?? R(rnd, 10, 13),
+          h = o.h ?? R(rnd, 5.8, 6.6),
           col =
-            o.col ?? pick([0xcdbfa2, 0xb9c3b2, 0xd2b4b4, 0xa9bccb, 0xc4b28f]);
+            o.col ??
+            pick(rnd, [0xcdbfa2, 0xb9c3b2, 0xd2b4b4, 0xa9bccb, 0xc4b28f]);
         bldg(w, h, dep, M.stucco(col), side, za, zb);
         if (o.roof !== false)
           hipRoof(
             dep + 0.4,
             w + 0.4,
             1.35,
-            M.roof(o.roofCol ?? pick([0xa0522d, 0x823f2a, 0x6f7377])),
+            M.roof(o.roofCol ?? pick(rnd, [0xa0522d, 0x823f2a, 0x6f7377])),
             side * (FACE + dep / 2),
             (za + zb) / 2,
             h,
           );
-        win(h - 1.3, za + w * 0.22, 1.1, 1.2, side);
-        win(h - 1.3, (za + zb) / 2, 1.1, 1.2, side);
-        win(h - 1.3, zb - w * 0.22, 1.1, 1.2, side);
-        win(1.55, za + w * 0.24, 1.0, 1.15, side, 0.3);
+        win(h - 1.3, za + w * 0.22, 1.1, 1.2, side, rnd);
+        win(h - 1.3, (za + zb) / 2, 1.1, 1.2, side, rnd);
+        win(h - 1.3, zb - w * 0.22, 1.1, 1.2, side, rnd);
+        win(1.55, za + w * 0.24, 1.0, 1.15, side, rnd, 0.3);
         door(0, zb - w * 0.26, 1.0, 2.1, side);
         if (!o.noWall)
           wall(za, zb, side, { h: 1.9, mat: M.stucco(o.wallCol ?? 0x99948c) });
       }
-      function shophouse(za, zb, side, o = {}) {
+      function shophouse(za, zb, side, o = {}, rnd) {
         const w = zb - za,
-          dep = o.dep ?? R(11, 14),
-          h = o.h ?? R(6.2, 7.2),
-          col = o.col ?? pick([0xc9b48e, 0xb0a496, 0xd8c9b2, 0x9db1a9]);
+          dep = o.dep ?? R(rnd, 11, 14),
+          h = o.h ?? R(rnd, 6.2, 7.2),
+          col = o.col ?? pick(rnd, [0xc9b48e, 0xb0a496, 0xd8c9b2, 0x9db1a9]);
         bldg(w, h, dep, M.stucco(col), side, za, zb);
         cap(dep, w, 0.5, 0.5, M.stucco(0x77726a), side, (za + zb) / 2, h - 0.2);
         awning(
@@ -1434,14 +1434,14 @@
           FACE,
         );
         door(0, (za + zb) / 2, Math.min(4, w * 0.55), 2.3, side);
-        win(h - 1.4, za + w * 0.25, 1.1, 1.3, side, 0.25);
-        win(h - 1.4, zb - w * 0.25, 1.1, 1.3, side, 0.1);
+        win(h - 1.4, za + w * 0.25, 1.1, 1.3, side, rnd, 0.25);
+        win(h - 1.4, zb - w * 0.25, 1.1, 1.3, side, rnd, 0.1);
       }
-      function hall(za, zb, side, o = {}) {
+      function hall(za, zb, side, o = {}, rnd) {
         const w = zb - za,
-          dep = o.dep ?? R(10, 14),
-          h = o.h ?? R(4.2, 5.8),
-          col = o.col ?? pick([0x8a4f38, 0x6e7a7f, 0x9a6a4a, 0x5f6a70]);
+          dep = o.dep ?? R(rnd, 10, 14),
+          h = o.h ?? R(rnd, 4.2, 5.8),
+          col = o.col ?? pick(rnd, [0x8a4f38, 0x6e7a7f, 0x9a6a4a, 0x5f6a70]);
         bldg(w, h, dep, M.corr(col), side, za, zb);
         gableRoof(
           dep + 0.4,
@@ -1470,7 +1470,7 @@
           side,
         );
       }
-      function yard(za, zb, side) {
+      function yard(za, zb, side, rnd) {
         flatPlaneX(0.01, side * FACE, side * 29, za, zb, M.asphalt, 5);
         wall(za, zb, side, { thk: 0.2, h: 1.8, mat: M.stucco(0x8b8b92) });
         const w = zb - za;
@@ -1478,27 +1478,33 @@
           7,
           3.1,
           w,
-          M.corr(pick([0x7a5a44, 0x67707a])),
+          M.corr(pick(rnd, [0x7a5a44, 0x67707a])),
           side * 25,
           (za + zb) / 2,
         ); // x-extent 7 matches gableRoof below
         gableRoof(7, w, 0.9, M.corr(0x50565c), side * 25, (za + zb) / 2, 3.1);
       }
-      function wallrow(za, zb, side, o = {}) {
+      function wallrow(za, zb, side, o = {}, rnd) {
         wall(za, zb, side, {
           thk: 0.24,
-          h: R(1.9, 2.3),
-          mat: M.stucco(o.wallCol ?? pick([0xa8a29a, 0x8f9aa2, 0xb3a48c])),
+          h: R(rnd, 1.9, 2.3),
+          mat: M.stucco(o.wallCol ?? pick(rnd, [0xa8a29a, 0x8f9aa2, 0xb3a48c])),
         });
         doorAt(side * (WALLX - 0.33), 0, (za + zb) / 2, 3.0, 1.9, side);
-        house1(za + 1.5, zb - 1.5, side, {
-          dep: o.dep ?? 12,
-          noWall: true,
-          roof: o.tight,
-        });
+        house1(
+          za + 1.5,
+          zb - 1.5,
+          side,
+          {
+            dep: o.dep ?? 12,
+            noWall: true,
+            roof: o.tight,
+          },
+          rnd,
+        );
       }
       // landmark builders take `side`: +1 = screen-left facing N
-      function kaliE(za, zb, side) {
+      function kaliE(za, zb, side, o, rnd) {
         const w = zb - za,
           dep = 12;
         bldg(w, 6.8, dep, M.stucco(0xd9caa4), side, za, zb);
@@ -1510,16 +1516,16 @@
         door(0, zb - 3, 3.2, 2.4, side);
         awning(1.6, 0.1, w * 0.44, M.roof(0xb0552e), side, za + w * 0.25, 2.6);
         awning(1.6, 0.1, w * 0.44, M.roof(0xb0552e), side, zb - w * 0.25, 2.6);
-        win(5.4, za + w * 0.3, 1.1, 1.2, side, 0.7);
-        win(5.4, zb - w * 0.3, 1.1, 1.2, side, 0.3);
+        win(5.4, za + w * 0.3, 1.1, 1.2, side, rnd, 0.7);
+        win(5.4, zb - w * 0.3, 1.1, 1.2, side, rnd, 0.3);
         sign(kaliSignC, 2.0, 1.4, side * 10.75, 5.1, za + w * 0.5, side);
       }
-      function greenHouseE(za, zb, side) {
-        house1(za, zb, side, { col: 0x7fa883, roofCol: 0xa0442c, dep: 11 });
+      function greenHouseE(za, zb, side, o, rnd) {
+        house1(za, zb, side, { col: 0x7fa883, roofCol: 0xa0442c, dep: 11 }, rnd);
         plane(2.6, 2.1, M.door, side * 10.95, 0, (za + zb) / 2 + 2, side);
       }
-      function brownWH_E(za, zb, side) {
-        hall(za, zb, side, { col: 0x6b5a44, roofCol: 0x5a5148 });
+      function brownWH_E(za, zb, side, o, rnd) {
+        hall(za, zb, side, { col: 0x6b5a44, roofCol: 0x5a5148 }, rnd);
         plane(
           2.2,
           2.6,
@@ -1530,8 +1536,8 @@
           side,
         );
       }
-      function tanRustyE(za, zb, side) {
-        house2(za, zb, side, { col: 0xc2a87f, roofCol: 0x6d5a42, h: 6.0 });
+      function tanRustyE(za, zb, side, o, rnd) {
+        house2(za, zb, side, { col: 0xc2a87f, roofCol: 0x6d5a42, h: 6.0 }, rnd);
         const a = box(
           0.5,
           1.2,
@@ -1542,15 +1548,21 @@
         );
         a.translateY(2.9);
       }
-      function tanBalconyE(za, zb, side) {
-        house2(za, zb, side, { col: 0xc9b79a });
+      function tanBalconyE(za, zb, side, o, rnd) {
+        house2(za, zb, side, { col: 0xc9b79a }, rnd);
         boxAt(2.2, 0.16, 2, M.stucco(0xb0a288), side * 11.9, 2.9, (za + zb) / 2);
       }
-      function whiteModernE(za, zb, side) {
-        house2(za, zb, side, { col: 0xd6d6d2, h: 6.4, dep: 11.6, roof: false });
+      function whiteModernE(za, zb, side, o, rnd) {
+        house2(
+          za,
+          zb,
+          side,
+          { col: 0xd6d6d2, h: 6.4, dep: 11.6, roof: false },
+          rnd,
+        );
         cap(11.6, 13, 0.4, 0.4, M.stucco(0xbcbcb8), side, (za + zb) / 2, 6.4);
       }
-      function townhousesE(za, zb, side) {
+      function townhousesE(za, zb, side, o, rnd) {
         const seg = [za, za + 10, za + 20, zb];
         const cols = [0xc9b490, 0x8d8378, 0xd6c9ad];
         for (let i = 0; i < 3; i++) {
@@ -1567,6 +1579,7 @@
               1.3,
               1.5,
               side,
+              rnd,
               yy > 5 ? 0.4 : 0.15,
             );
           // 9.8..11.2 slab off the facade
@@ -1582,8 +1595,8 @@
           door(0, (a + b) / 2, 1.1, 2.2, side);
         }
       }
-      function seCornerE(za, zb, side) {
-        house2(za, zb, side, { col: 0xe0ddd6, roofCol: 0xc05a30 });
+      function seCornerE(za, zb, side, o, rnd) {
+        house2(za, zb, side, { col: 0xe0ddd6, roofCol: 0xc05a30 }, rnd);
         fence(za, zb, side, {
           thk: 0.18,
           wallH: 2.0,
@@ -1594,7 +1607,7 @@
         });
         box(0.5, 5.8, 0.5, M.stucco(0x8a3a2e), side * 11.2, za + 0.5);
       }
-      function redBrownModE(za, zb, side) {
+      function redBrownModE(za, zb, side, o, rnd) {
         const w = zb - za,
           dep = 12;
         bldg(w, 3.4, dep, M.stucco(0xf0ece6), side, za, zb);
@@ -1614,10 +1627,10 @@
           barH: 0.9,
           mat: M.stucco(0xf2efe9),
         });
-        win(1.7, za + 2.5, 2.2, 1.6, side, 0.6);
+        win(1.7, za + 2.5, 2.2, 1.6, side, rnd, 0.6);
         plane(2.6, 1.9, M.door, side * 10.95, 0, zb - 2.6, side);
       }
-      function yellowWallE(za, zb, side) {
+      function yellowWallE(za, zb, side, o, rnd) {
         fence(za, zb, side, {
           thk: 0.25,
           wallH: 2.2,
@@ -1635,15 +1648,15 @@
           za + 13,
           side,
         );
-        house2(za + 5, za + 29, side, {
-          dep: 16,
-          noWall: true,
-          col: 0xd9cfc2,
-          roofCol: 0x8a4a30,
-          h: 6.4,
-        });
+        house2(
+          za + 5,
+          za + 29,
+          side,
+          { dep: 16, noWall: true, col: 0xd9cfc2, roofCol: 0x8a4a30, h: 6.4 },
+          rnd,
+        );
       }
-      function turquoiseE(za, zb, side) {
+      function turquoiseE(za, zb, side, o, rnd) {
         bldg(zb - za, 5.0, 12, M.stucco(0x2fb6d8), side, za, zb);
         cap(
           12,
@@ -1657,31 +1670,32 @@
         );
         plane(8, 3.4, M.gate, side * 10.95, 0, (za + zb) / 2, side);
         wall(za, zb, side, { thk: 0.18, h: 1.5, mat: M.bars, x: WALLX });
-        win(3.6, za + 4, 1.4, 1.2, side, 0.3);
-        win(3.6, zb - 4, 1.4, 1.2, side, 0.6);
+        win(3.6, za + 4, 1.4, 1.2, side, rnd, 0.3);
+        win(3.6, zb - 4, 1.4, 1.2, side, rnd, 0.6);
       }
       function servimasE(za, zb, side) {
         bldg(zb - za, 4.5, 10, M.stone(0xcfcac2), side, za, zb);
         plane(7, 3.2, M.gate, side * 10.95, 0, (za + zb) / 2, side);
         sign(bannerC, 5.5, 1.2, side * 10.9, 4.9, (za + zb) / 2, side);
       }
-      function creamIndE(za, zb, side) {
-        hall(za, zb - 10, side, {
-          col: 0xd9d4c9,
-          roofCol: 0x9aa0a6,
-          awning: false,
-          h: 5.2,
-        });
+      function creamIndE(za, zb, side, o, rnd) {
+        hall(
+          za,
+          zb - 10,
+          side,
+          { col: 0xd9d4c9, roofCol: 0x9aa0a6, awning: false, h: 5.2 },
+          rnd,
+        );
         box(1.2, 0.25, 22, M.stucco(0x2f6a52), side * 12.6, za + 0.6);
         box(0.2, 2.2, 33, M.stucco(0x9b9b9f), side * FRONT, (za + zb) / 2);
         boxAt(20, 9, 22, M.mesh, side * 21, 4.5, zb - 11);
       }
-      function stoneWallW(za, zb, side) {
+      function stoneWallW(za, zb, side, o, rnd) {
         wall(za, zb, side, { thk: 0.24, h: 2.1, mat: M.stone(0xbdb8ae) });
         doorAt(side * 10.75, 0, za + 8, 2.8, 1.9, side);
-        house1(za, zb, side, { noWall: true, dep: 13, col: 0xb9ab97 });
+        house1(za, zb, side, { noWall: true, dep: 13, col: 0xb9ab97 }, rnd);
       }
-      function greenFenceW(za, zb, side) {
+      function greenFenceW(za, zb, side, o, rnd) {
         wall(za, zb, side, { h: 1.7, mat: M.stucco(0x2f8f4f) });
         for (const z of [za + 4, (za + zb) / 2, zb - 4]) {
           const s = new THREE.Mesh(sphGeo, M.hedge);
@@ -1689,14 +1703,15 @@
           s.scale.set(1, 1.15, 1);
           addM(s);
         }
-        house2(za, zb, side, {
-          noWall: true,
-          dep: 10,
-          col: 0xc9c2b0,
-          roofCol: 0x6f7377,
-        });
+        house2(
+          za,
+          zb,
+          side,
+          { noWall: true, dep: 10, col: 0xc9c2b0, roofCol: 0x6f7377 },
+          rnd,
+        );
       }
-      function terracottaW(za, zb, side) {
+      function terracottaW(za, zb, side, o, rnd) {
         wall(za, zb, side, {
           thk: 0.25,
           h: 2.0,
@@ -1708,12 +1723,13 @@
           box(2.0, 1.6, 4.4, M.stucco(0x8a8f96), side * 12.5, z);
           box(1.9, 1.4, 4.2, solid(0x2a2d33, 0.7), side * 12.5, z);
         }
-        house1(za, zb, side, {
-          noWall: true,
-          dep: 14,
-          col: 0xbfae8e,
-          roofCol: 0xa0522d,
-        });
+        house1(
+          za,
+          zb,
+          side,
+          { noWall: true, dep: 14, col: 0xbfae8e, roofCol: 0xa0522d },
+          rnd,
+        );
       }
       function yellowCompoundW(za, zb, side) {
         wall(za, zb, side, {
@@ -1760,13 +1776,15 @@
           box(2.1, 1.4, 4.5, solid(0x9aa0a8, 0.6), side * 18, z);
         }
       }
-      function grayWallsW(za, zb, side) {
-        wallrow(za, za + 13, side, { wallCol: 0x9aa0a8, dep: 13 });
-        house1(za + 14, zb, side, {
-          col: 0xb0a89c,
-          roofCol: 0x7a7a80,
-          dep: 12,
-        });
+      function grayWallsW(za, zb, side, o, rnd) {
+        wallrow(za, za + 13, side, { wallCol: 0x9aa0a8, dep: 13 }, rnd);
+        house1(
+          za + 14,
+          zb,
+          side,
+          { col: 0xb0a89c, roofCol: 0x7a7a80, dep: 12 },
+          rnd,
+        );
         wall(za, zb, side, { thk: 0.2, h: 2.0, mat: M.bars, x: 10.7 });
       }
       function brickHallW(za, zb, side) {
@@ -1777,13 +1795,14 @@
         gableRoof(16.4, 12.8, 1.8, M.corr(0xb4b8bd), side * 20, zb - 7, 5.5);
         door(0, za + 8, 2.6, 2.2, side);
       }
-      function pinkHouseW(za, zb, side) {
-        house2(za, zb, side, {
-          col: 0xc4b0b8,
-          roofCol: 0xa0442c,
-          dep: 11,
-          noWall: true,
-        });
+      function pinkHouseW(za, zb, side, o, rnd) {
+        house2(
+          za,
+          zb,
+          side,
+          { col: 0xc4b0b8, roofCol: 0xa0442c, dep: 11, noWall: true },
+          rnd,
+        );
         box(
           0.3,
           0.62,
@@ -1803,7 +1822,7 @@
           (za + zb) / 2,
         ).translateY(2.1);
       }
-      function greenWallW(za, zb, side) {
+      function greenWallW(za, zb, side, o, rnd) {
         wall(za, zb, side, {
           thk: 0.26,
           h: 2.2,
@@ -1811,15 +1830,16 @@
           x: 10.7,
         });
         box(0.3, 2.4, 10, M.corr(0xe8e6e0), side * 10.9, za + 20);
-        house1(za + 4, za + 30, side, {
-          noWall: true,
-          dep: 16,
-          col: 0xc2b6a4,
-          roofCol: 0x6f7377,
-        });
+        house1(
+          za + 4,
+          za + 30,
+          side,
+          { noWall: true, dep: 16, col: 0xc2b6a4, roofCol: 0x6f7377 },
+          rnd,
+        );
         box(9, 0.15, 30, M.corr(0xdfe3e6), side * 18, za + 20).translateY(4.2);
       }
-      function paleHallW(za, zb, side) {
+      function paleHallW(za, zb, side, o, rnd) {
         bldg(zb - za, 6, 14, M.stucco(0xbcc9bd), side, za, zb);
         box(
           14.6,
@@ -1831,10 +1851,10 @@
         ).translateY(5.9);
         awning(2.4, 0.16, 22, M.corr(0x6e2a22), side, (za + zb) / 2, 4.3);
         wall(za, zb, side, { thk: 0.2, h: 2.2, mat: M.bars, x: 10.7 });
-        win(3.4, za + 4, 1.4, 1.3, side, 0.4);
-        win(3.4, zb - 4, 1.4, 1.3, side, 0.1);
+        win(3.4, za + 4, 1.4, 1.3, side, rnd, 0.4);
+        win(3.4, zb - 4, 1.4, 1.3, side, rnd, 0.1);
       }
-      function peregrinaW(za, zb, side) {
+      function peregrinaW(za, zb, side, o, rnd) {
         const mid = za + 14;
         bldg(14, 3.6, 10, M.chev, side, za, mid);
         sign(pereSignC, 12.5, 1.5, side * 10.9, 4.3, (za + mid) / 2, side);
@@ -1871,8 +1891,8 @@
           6.4,
         );
         sign(polloSignC, 11, 1.2, side * 10.9, 5.4, (z2a + z2b) / 2, side);
-        win(5.0, z2a + 2, 1.0, 1.1, side, 0.3);
-        win(5.0, z2b - 2, 1.0, 1.1, side, 0.5);
+        win(5.0, z2a + 2, 1.0, 1.1, side, rnd, 0.3);
+        win(5.0, z2b - 2, 1.0, 1.1, side, rnd, 0.5);
         sign(pipasaC, 1.6, 1.6, side * 10.9, 2.0, z2a - 0.8, side);
       }
       function silverHallW(za, zb, side) {
@@ -1982,28 +2002,25 @@
           (za + zb) / 2,
         );
       }
-      // 2 passes: lot bounds from the gap stream, then each lot
-      // reseeded => typology belongs to the lot, not the run.
+      // 2 passes: plan rng for bounds, per-lot rng => typology per lot.
       function fillRuns(side, a, b) {
         const plan = [];
-        seed(side, a, b);
+        const planRnd = rng(side, a, b);
         for (let z = a; z < b - 4;) {
-          const w = Math.min(R(8, 13), b - z);
+          const w = Math.min(R(planRnd, 8, 13), b - z);
           if (w < 5) break;
           plan.push([z, z + w]);
-          z += w + R(0, 1);
+          z += w + R(planRnd, 0, 1);
         }
         for (const [za, zb] of plan) {
-          seed(side, za, zb);
-          const r = rand();
-          let f;
-          if (r < 0.24) f = () => house1(za, zb, side);
-          else if (r < 0.5) f = () => house2(za, zb, side);
-          else if (r < 0.62) f = () => shophouse(za, zb, side);
-          else if (r < 0.74) f = () => hall(za, zb, side);
-          else if (r < 0.84) f = () => yard(za, zb, side);
-          else f = () => wallrow(za, zb, side);
-          f();
+          const rnd = rng(side, za, zb);
+          const r = rnd();
+          if (r < 0.24) house1(za, zb, side, {}, rnd);
+          else if (r < 0.5) house2(za, zb, side, {}, rnd);
+          else if (r < 0.62) shophouse(za, zb, side, {}, rnd);
+          else if (r < 0.74) hall(za, zb, side, {}, rnd);
+          else if (r < 0.84) yard(za, zb, side, rnd);
+          else wallrow(za, zb, side, {}, rnd);
         }
       }
       const BLOCKS = [
@@ -2019,8 +2036,7 @@
           for (const [a, b, fn, o] of segs) {
             if (b <= B.z0 || a >= B.z1) continue;
             if (z < a) fillRuns(side, z, a);
-            seed(side, a, b);
-            fn(a, b, side, o);
+            fn(a, b, side, o, rng(side, a, b));
             z = Math.max(z, b);
           }
           if (z < B.z1) fillRuns(side, z, B.z1);
@@ -2124,7 +2140,6 @@
 
       /* --- vegetation --- */
       function palm(z, side, xo) {
-        seed(side, z);
         const g = new THREE.Group();
         let y = 0,
           ang = 0;
@@ -2156,7 +2171,7 @@
         addM(g);
       }
       function mango(z, side, xo) {
-        seed(side, z);
+        const rnd = rng(side, z);
         const g = new THREE.Group();
         const tr = new THREE.Mesh(
           new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6),
@@ -2166,10 +2181,14 @@
         g.add(tr);
         for (let i = 0; i < 4; i++) {
           const s = new THREE.Mesh(
-            new THREE.SphereGeometry(R(1.2, 1.8), 9, 7),
+            new THREE.SphereGeometry(R(rnd, 1.2, 1.8), 9, 7),
             M.hedge,
           );
-          s.position.set(side * xo + R(-1, 1), R(2.6, 3.6), z + R(-1.4, 1.4));
+          s.position.set(
+            side * xo + R(rnd, -1, 1),
+            R(rnd, 2.6, 3.6),
+            z + R(rnd, -1.4, 1.4),
+          );
           g.add(s);
         }
         addM(g);
@@ -2329,7 +2348,7 @@
       })();
 
       // Santa head-first in the townhouse window above the
-      // FELIZ NAVIDAD banner (z=183.4, y=8.3); lit, rand-safe.
+      // FELIZ NAVIDAD banner (z=183.4, y=8.3); lit.
       const santaMat = solid(0xc02026, 0.9);
       const cuffMat = solid(0xf2ede2, 0.9);
       const bootMat = solid(0x17141a, 0.6);
