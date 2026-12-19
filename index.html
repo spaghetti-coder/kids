@@ -174,8 +174,8 @@
     <div id="greet">С Рождеством, коротышки!</div>
     <!-- prettier-ignore -->
     <div id="thkDots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
-    <div id="thkGirls" class="thk">Я в шоке 0.0</div>
-    <div id="thkTiger" class="thk">И я тоже 🙀</div>
+    <div id="thkGirls" class="thk">Я в шоке 🤯</div>
+    <div id="thkTiger" class="thk">Я тоже 🙀</div>
     <!-- prettier-ignore -->
     <div id="thkSdots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
     <div id="thkSanta" class="thk">А у меня жопа застряла</div>
@@ -3360,7 +3360,7 @@
         camera.position.z = THREE.MathUtils.clamp(g.z - d.z * t, Z_MIN, Z_MAX);
       }
       canvas.addEventListener('pointerdown', (e) => {
-        if (auto) return;
+        if (director.auto) return;
         canvas.setPointerCapture(e.pointerId);
         const mode =
           e.pointerType === 'mouse'
@@ -3430,7 +3430,7 @@
         'wheel',
         (e) => {
           e.preventDefault();
-          if (auto) return;
+          if (director.auto) return;
           setFov(THREE.MathUtils.clamp(fov + e.deltaY * 0.03, FOV_MIN, FOV_MAX));
         },
         { passive: false },
@@ -3438,9 +3438,6 @@
 
       /* --- fireworks (auto-tour finale) --- */
       // sparks around the star; trand-only; no lights/sound
-      const fw = { list: [], t: 0, next: 0 };
-      // on at the last tour stop only
-      let fwOn = false;
       // round sprite: raw Points squares read as confetti
       const tSpark = (() => {
         const S = 64,
@@ -3454,169 +3451,104 @@
         g.fillRect(0, 0, S, S);
         return tex(c);
       })();
-      // red, orange-gold, green, cyan, blue, magenta
-      const FW_HUES = [0, 0.09, 0.25, 0.45, 0.62, 0.8];
-      function fwKill(b) {
-        scene.remove(b.pts);
-        b.pts.geometry.dispose();
-        b.pts.material.dispose();
-      }
-      function fwClear() {
-        for (const b of fw.list) fwKill(b);
-        fw.list = [];
-        fw.t = 0;
-        fw.next = 0;
-        fwOn = false;
-      }
-      function fwBurst() {
-        const bx = tR(-20, 20),
-          by = tR(18, 40),
-          bz = tR(464, 495),
-          n = 80;
-        const pos = new Float32Array(n * 3),
-          vel = [],
-          cols = new Float32Array(n * 3);
-        const _c = new THREE.Color();
-        for (let i = 0; i < n; i++) {
-          pos[i * 3] = bx;
-          pos[i * 3 + 1] = by;
-          pos[i * 3 + 2] = bz;
-          const a = trand() * 6.283,
-            u = trand() * 2 - 1,
-            r = Math.sqrt(1 - u * u),
-            sp = tR(5, 12);
-          vel.push(
-            new THREE.Vector3(
-              Math.cos(a) * r * sp,
-              u * sp,
-              Math.sin(a) * r * sp,
-            ),
-          );
-          _c.setHSL(FW_HUES[Math.floor(trand() * FW_HUES.length)], 1, 0.55);
-          cols[i * 3] = _c.r;
-          cols[i * 3 + 1] = _c.g;
-          cols[i * 3 + 2] = _c.b;
+      const fireworks = (() => {
+        const fw = { list: [], t: 0, next: 0 };
+        let on = false;
+        // red, orange-gold, green, cyan, blue, magenta
+        const FW_HUES = [0, 0.09, 0.25, 0.45, 0.62, 0.8];
+        function kill(b) {
+          scene.remove(b.pts);
+          b.pts.geometry.dispose();
+          b.pts.material.dispose();
         }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-        const mat = new THREE.PointsMaterial({
-          vertexColors: true,
-          map: tSpark,
-          size: 1,
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        });
-        const pts = new THREE.Points(geo, mat);
-        scene.add(pts);
-        fw.list.push({ pts, vel, t: 0, life: 2.2 });
-      }
-      function fwStep(dt) {
-        if ((fw.t += dt) >= fw.next) {
-          fw.t = 0;
-          fw.next = tR(0.7, 1.2);
-          fwBurst();
-        }
-        for (let i = fw.list.length - 1; i >= 0; i--) {
-          const b = fw.list[i];
-          b.t += dt;
-          if (b.t >= b.life) {
-            fwKill(b);
-            fw.list.splice(i, 1);
-            continue;
-          }
-          const p = b.pts.geometry.attributes.position;
-          for (let j = 0; j < b.vel.length; j++) {
-            const v = b.vel[j];
-            v.y -= 3 * dt;
-            p.array[j * 3] += v.x * dt;
-            p.array[j * 3 + 1] += v.y * dt;
-            p.array[j * 3 + 2] += v.z * dt;
-          }
-          p.needsUpdate = true;
-          b.pts.material.opacity = 1 - b.t / b.life;
-        }
-      }
-
-      /* --- mode + auto tour --- */
-      // auto: guided walk; manual input ignored while on
-      let auto = true;
-      const hudEl = document.getElementById('hud'),
-        modeBtn = document.getElementById('modeBtn');
-      const greetEl = document.getElementById('greet');
-      const thkG = document.getElementById('thkGirls'),
-        thkT = document.getElementById('thkTiger');
-      const thkD = document.getElementById('thkDots'),
-        thkDs = [...thkD.children];
-      const thkS = document.getElementById('thkSanta'),
-        thkSd = document.getElementById('thkSdots');
-      const thkSds = [...thkSd.children];
-      const thkC = document.getElementById('thkCroc'),
-        thkCd = document.getElementById('thkCdots');
-      const thkCds = [...thkCd.children];
-      // ease state; easeTo fills all before aimStep reads
-      const tour = {};
-      // aim center = girls+tiger midpoint; tour stops 10 m
-      // before abeam (z ~183.3)
-      const GIRL = [6.2, 1.2, 184.1],
-        SANTA = [-10.9, 8.2, 183.4],
-        STAR = [0, 11.8, 460];
-      const CROC = [-4.35, 0.25, 248.8],
-        CROC_Z = 244; // tour stop, 5 m short of croc (z=249)
-      const STOP_Z = 173.3;
-      const TREE_Z = 445; // 15 m before the tree trunk (z=460)
-
-      // yaw/pitch aiming at (x,y,z); convention = rayDir
-      function aimAt(x, y, z) {
-        const dx = x - camera.position.x,
-          dy = y - camera.position.y,
-          dz = z - camera.position.z;
-        return {
-          yaw: Math.atan2(-dx, -dz),
-          pitch: Math.atan2(dy, Math.hypot(dx, dz)),
-        };
-      }
-      // portrait framing: tuned zooms are vertical FOV; on narrow aspects lift
-      // the target until the scene's min horizontal FOV fits (no-op on
-      // landscape)
-      const fitFov = (f, hMin) =>
-        camera.aspect >= 1
-          ? f
-          : Math.max(
-              f,
-              (2 *
-                Math.atan(Math.tan((hMin * Math.PI) / 360) / camera.aspect) *
-                180) /
-                Math.PI,
+        function burst() {
+          const bx = tR(-20, 20),
+            by = tR(18, 40),
+            bz = tR(464, 495),
+            n = 80;
+          const pos = new Float32Array(n * 3),
+            vel = [],
+            cols = new Float32Array(n * 3);
+          const _c = new THREE.Color();
+          for (let i = 0; i < n; i++) {
+            pos[i * 3] = bx;
+            pos[i * 3 + 1] = by;
+            pos[i * 3 + 2] = bz;
+            const a = trand() * 6.283,
+              u = trand() * 2 - 1,
+              r = Math.sqrt(1 - u * u),
+              sp = tR(5, 12);
+            vel.push(
+              new THREE.Vector3(
+                Math.cos(a) * r * sp,
+                u * sp,
+                Math.sin(a) * r * sp,
+              ),
             );
-      const HGIRL = 17,
-        HCROC = 43; // min horizontal FOV, deg: girls+tiger / croc+ice chunk
-      // ease pose to targets, shortest way round compass
-      function easeTo(y1, p1, f1, dur) {
-        tour.yaw0 = yaw;
-        tour.pit0 = pitch;
-        tour.fov0 = fov;
-        let d = y1 - yaw;
-        d =
-          ((((d + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) -
-          Math.PI;
-        tour.yaw1 = yaw + d;
-        tour.pit1 = p1;
-        tour.fov1 = f1;
-        tour.t = 0;
-        tour.dur = dur;
-      }
-      function aimStep(dt) {
-        tour.t += dt;
-        const k = Math.min(1, tour.t / tour.dur),
-          s = k * k * (3 - 2 * k); // smoothstep
-        yaw = tour.yaw0 + (tour.yaw1 - tour.yaw0) * s;
-        pitch = tour.pit0 + (tour.pit1 - tour.pit0) * s;
-        // no clamp: fov endpoints hand-tuned via fitFov
-        setFov(tour.fov0 + (tour.fov1 - tour.fov0) * s);
-        return k >= 1;
-      }
+            _c.setHSL(FW_HUES[Math.floor(trand() * FW_HUES.length)], 1, 0.55);
+            cols[i * 3] = _c.r;
+            cols[i * 3 + 1] = _c.g;
+            cols[i * 3 + 2] = _c.b;
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+          const mat = new THREE.PointsMaterial({
+            vertexColors: true,
+            map: tSpark,
+            size: 1,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const pts = new THREE.Points(geo, mat);
+          scene.add(pts);
+          fw.list.push({ pts, vel, t: 0, life: 2.2 });
+        }
+        function step(dt) {
+          if (!on) return;
+          if ((fw.t += dt) >= fw.next) {
+            fw.t = 0;
+            fw.next = tR(0.7, 1.2);
+            burst();
+          }
+          for (let i = fw.list.length - 1; i >= 0; i--) {
+            const b = fw.list[i];
+            b.t += dt;
+            if (b.t >= b.life) {
+              kill(b);
+              fw.list.splice(i, 1);
+              continue;
+            }
+            const p = b.pts.geometry.attributes.position;
+            for (let j = 0; j < b.vel.length; j++) {
+              const v = b.vel[j];
+              v.y -= 3 * dt;
+              p.array[j * 3] += v.x * dt;
+              p.array[j * 3 + 1] += v.y * dt;
+              p.array[j * 3 + 2] += v.z * dt;
+            }
+            p.needsUpdate = true;
+            b.pts.material.opacity = 1 - b.t / b.life;
+          }
+        }
+        return {
+          // on at the last tour stop only
+          start: () => {
+            on = true;
+          },
+          stop() {
+            for (const b of fw.list) kill(b);
+            fw.list = [];
+            fw.t = 0;
+            fw.next = 0;
+            on = false;
+          },
+          step,
+        };
+      })();
+
+      /* --- thought bubbles --- */
       const setFov = (v) => {
         fov = v;
         camera.fov = v;
@@ -3631,239 +3563,359 @@
           y: ((1 - v.y) / 2) * canvas.clientHeight,
         };
       }
-      // bubble anchors: above heads; santa over stuck legs
-      const THK = [
-        [6.7, 2.3, 183.3],
-        [4.95, 1.95, 184.9],
-        [-10.2, 9.75, 183.4],
-      ];
-      // santa's butt: bubble chain origin
-      const BUTT = [-10.7, 8.45, 183.4];
-      // croc skull top: local (0,0.345,0.935) via rotY=-0.75PI
-      const CROCH = [-4.76, 0.4, 248.34],
-        CROC_TOP = [CROCH[0], CROCH[1] + 0.5, CROCH[2]];
-      // both sisters' head tops: one dot chain each
-      const HEADS = [
-        [6.7, 1.6, 183],
-        [6.78, 1.15, 183.63],
-      ];
-      const TCH = [0.04, 0.27, 0.5, 0.72, 0.93],
-        TDOT = [7, 10, 14, 19, 26];
-      // bezier dot chain, growing toward the bubble; s = bow side
-      function chain(p, q, s, dots, base) {
-        const dx = q.x - p.x,
-          dy = q.y - p.y;
-        const cx = (p.x + q.x) / 2 - dy * s * 0.3,
-          cy = (p.y + q.y) / 2 + dx * s * 0.3; // quad bezier ctrl
-        for (let j = 0; j < 5; j++) {
-          const t = TCH[j],
-            u = 1 - t,
-            d = dots[base + j];
-          d.style.left = u * u * p.x + 2 * u * t * cx + t * t * q.x + 'px';
-          d.style.top = u * u * p.y + 2 * u * t * cy + t * t * q.y + 'px';
-          d.style.width = d.style.height = TDOT[j] + 'px';
+      const bubbles = (() => {
+        const thkG = document.getElementById('thkGirls'),
+          thkT = document.getElementById('thkTiger');
+        const thkD = document.getElementById('thkDots'),
+          thkDs = [...thkD.children];
+        const thkS = document.getElementById('thkSanta'),
+          thkSd = document.getElementById('thkSdots');
+        const thkSds = [...thkSd.children];
+        const thkC = document.getElementById('thkCroc'),
+          thkCd = document.getElementById('thkCdots');
+        const thkCds = [...thkCd.children];
+        // bubble anchors: above heads; santa over stuck legs
+        const THK = [
+          [6.7, 2.3, 183.3],
+          [4.95, 1.95, 184.9],
+          [-10.2, 9.75, 183.4],
+        ];
+        // santa's butt: bubble chain origin
+        const BUTT = [-10.7, 8.45, 183.4];
+        // croc skull top: local (0,0.345,0.935) via rotY=-0.75PI
+        const CROCH = [-4.76, 0.4, 248.34],
+          CROC_TOP = [CROCH[0], CROCH[1] + 0.5, CROCH[2]];
+        // both sisters' head tops: one dot chain each
+        const HEADS = [
+          [6.7, 1.6, 183],
+          [6.78, 1.15, 183.63],
+        ];
+        const TCH = [0.04, 0.27, 0.5, 0.72, 0.93],
+          TDOT = [7, 10, 14, 19, 26];
+        // bezier dot chain, growing toward the bubble; s = bow side
+        function chain(p, q, s, dots, base) {
+          const dx = q.x - p.x,
+            dy = q.y - p.y;
+          const cx = (p.x + q.x) / 2 - dy * s * 0.3,
+            cy = (p.y + q.y) / 2 + dx * s * 0.3; // quad bezier ctrl
+          for (let j = 0; j < 5; j++) {
+            const t = TCH[j],
+              u = 1 - t,
+              d = dots[base + j];
+            d.style.left = u * u * p.x + 2 * u * t * cx + t * t * q.x + 'px';
+            d.style.top = u * u * p.y + 2 * u * t * cy + t * t * q.y + 'px';
+            d.style.width = d.style.height = TDOT[j] + 'px';
+          }
         }
-      }
-      // clamp -50%/-100%-anchored bubble into viewport; pad = dots
-      const inView = (p, w, h, pad = 0) => ({
-        x: Math.min(Math.max(p.x, 8 + w / 2), innerWidth - 8 - w / 2),
-        y: Math.min(Math.max(p.y, 8 + h), innerHeight - 8 - pad),
-      });
-      // Thought bubble: side = x-attach fraction of half-width;
-      // show() places before revealing => no jump.
-      function makeBubble(cfg) {
-        let on = false;
-        const place = () => {
-          const a = inView(
-            toScreen(...cfg.anchor),
-            cfg.el.offsetWidth,
-            cfg.el.offsetHeight,
-            cfg.pad ?? 0,
-          );
-          cfg.el.style.left = a.x + 'px';
-          cfg.el.style.top = a.y + 'px';
-          const half = cfg.el.offsetWidth / 2;
-          for (const c of cfg.chains ?? [])
-            chain(
-              toScreen(...c.from),
-              { x: a.x + c.side * half, y: a.y },
-              c.bow,
-              c.dots,
-              c.base ?? 0,
+        // clamp -50%/-100%-anchored bubble into viewport; pad = dots
+        const inView = (p, w, h, pad = 0) => ({
+          x: Math.min(Math.max(p.x, 8 + w / 2), innerWidth - 8 - w / 2),
+          y: Math.min(Math.max(p.y, 8 + h), innerHeight - 8 - pad),
+        });
+        // side = x-attach fraction of half-width;
+        // show() places before revealing => no jump.
+        function makeBubble(cfg) {
+          let on = false;
+          const place = () => {
+            const a = inView(
+              toScreen(...cfg.anchor),
+              cfg.el.offsetWidth,
+              cfg.el.offsetHeight,
+              cfg.pad ?? 0,
             );
-        };
+            cfg.el.style.left = a.x + 'px';
+            cfg.el.style.top = a.y + 'px';
+            const half = cfg.el.offsetWidth / 2;
+            for (const c of cfg.chains ?? [])
+              chain(
+                toScreen(...c.from),
+                { x: a.x + c.side * half, y: a.y },
+                c.bow,
+                c.dots,
+                c.base ?? 0,
+              );
+          };
+          return {
+            show: () => {
+              on = true;
+              place();
+              cfg.el.classList.add('show');
+              cfg.dotsEl?.classList.add('show');
+            },
+            hide: () => {
+              on = false;
+              cfg.el.classList.remove('show');
+              cfg.dotsEl?.classList.remove('show');
+            },
+            update: () => {
+              if (on) place();
+            },
+          };
+        }
+        const girl = makeBubble({
+          el: thkG,
+          dotsEl: thkD,
+          anchor: THK[0],
+          chains: [
+            { from: HEADS[0], side: -0.45, bow: -1, dots: thkDs, base: 0 },
+            { from: HEADS[1], side: 0.45, bow: 1, dots: thkDs, base: 5 },
+          ],
+        });
+        const tiger = makeBubble({ el: thkT, anchor: THK[1], pad: 46 });
+        const santa = makeBubble({
+          el: thkS,
+          dotsEl: thkSd,
+          anchor: THK[2],
+          chains: [{ from: BUTT, side: 0, bow: 1, dots: thkSds }],
+        });
+        const croc = makeBubble({
+          el: thkC,
+          dotsEl: thkCd,
+          anchor: CROC_TOP,
+          chains: [{ from: CROCH, side: 0, bow: 1, dots: thkCds }],
+        });
+        const all = [girl, tiger, santa, croc];
         return {
-          show: () => {
-            on = true;
-            place();
-            cfg.el.classList.add('show');
-            cfg.dotsEl?.classList.add('show');
+          girl,
+          tiger,
+          santa,
+          croc,
+          update: () => all.forEach((b) => b.update()),
+          hideAll: () => all.forEach((b) => b.hide()),
+        };
+      })();
+
+      /* --- director: mode + auto tour --- */
+      // Stop machine: cruise -> eases -> hold -> release.
+      const director = (() => {
+        // auto: guided walk; manual input ignored while on
+        let auto = true;
+        const hudEl = document.getElementById('hud'),
+          modeBtn = document.getElementById('modeBtn');
+        const greetEl = document.getElementById('greet');
+        // aim center = girls+tiger midpoint; tour stops 10 m
+        // before abeam (z ~183.3)
+        const GIRL = [6.2, 1.2, 184.1],
+          SANTA = [-10.9, 8.2, 183.4],
+          STAR = [0, 11.8, 460];
+        const CROC = [-4.35, 0.25, 248.8],
+          CROC_Z = 244; // tour stop, 5 m short of croc (z=249)
+        const STOP_Z = 173.3;
+        const TREE_Z = 445; // 15 m before the tree trunk (z=460)
+        // yaw/pitch aiming at (x,y,z); convention = rayDir
+        function aimAt(x, y, z) {
+          const dx = x - camera.position.x,
+            dy = y - camera.position.y,
+            dz = z - camera.position.z;
+          return {
+            yaw: Math.atan2(-dx, -dz),
+            pitch: Math.atan2(dy, Math.hypot(dx, dz)),
+          };
+        }
+        // portrait framing: tuned zooms are vertical FOV; on narrow aspects lift
+        // the target until the scene's min horizontal FOV fits (no-op on
+        // landscape)
+        const fitFov = (f, hMin) =>
+          camera.aspect >= 1
+            ? f
+            : Math.max(
+                f,
+                (2 *
+                  Math.atan(Math.tan((hMin * Math.PI) / 360) / camera.aspect) *
+                  180) /
+                  Math.PI,
+              );
+        const HGIRL = 17,
+          HCROC = 43; // min horizontal FOV, deg: girls+tiger / croc+ice chunk
+        // ease state; easeTo fills all before aimStep reads
+        const tour = {};
+        // ease pose to targets, shortest way round compass
+        function easeTo(y1, p1, f1, dur) {
+          tour.yaw0 = yaw;
+          tour.pit0 = pitch;
+          tour.fov0 = fov;
+          let d = y1 - yaw;
+          d =
+            ((((d + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) -
+            Math.PI;
+          tour.yaw1 = yaw + d;
+          tour.pit1 = p1;
+          tour.fov1 = f1;
+          tour.t = 0;
+          tour.dur = dur;
+        }
+        function aimStep(dt) {
+          tour.t += dt;
+          const k = Math.min(1, tour.t / tour.dur),
+            s = k * k * (3 - 2 * k); // smoothstep
+          yaw = tour.yaw0 + (tour.yaw1 - tour.yaw0) * s;
+          pitch = tour.pit0 + (tour.pit1 - tour.pit0) * s;
+          // no clamp: fov endpoints hand-tuned via fitFov
+          setFov(tour.fov0 + (tour.fov1 - tour.fov0) * s);
+          return k >= 1;
+        }
+        const TOUR_SPEED = 6;
+        const FORWARD = [Math.PI, -0.02, 60]; // neutral street-facing pose
+        const STOPS = [
+          {
+            cruiseZ: STOP_Z,
+            ease: [
+              () => ({ ...aimAt(...GIRL), fov, dur: 1.5 }),
+              () => ({ yaw, pitch, fov: fitFov(25, HGIRL), dur: 1 }),
+            ],
+            hold: 7,
+            onShow: () => {
+              bubbles.girl.show();
+              bubbles.tiger.show();
+            },
+            onHide: () => {
+              bubbles.girl.hide();
+              bubbles.tiger.hide();
+            },
+            clear: [1, 176, 190],
           },
-          hide: () => {
-            on = false;
-            cfg.el.classList.remove('show');
-            cfg.dotsEl?.classList.remove('show');
+          {
+            // in position post-girls hold => straight to aim
+            cruiseZ: STOP_Z,
+            ease: [() => ({ ...aimAt(...SANTA), fov: 25, dur: 1 })],
+            hold: 5,
+            onShow: bubbles.santa.show,
+            onHide: bubbles.santa.hide,
+            release: [...FORWARD, 1],
           },
-          update: () => {
-            if (on) place();
+          {
+            cruiseZ: CROC_Z,
+            ease: [
+              () => ({ ...aimAt(...CROC), fov: fitFov(28, HCROC), dur: 1.5 }),
+            ],
+            hold: 7,
+            onShow: bubbles.croc.show,
+            onHide: bubbles.croc.hide,
+            clear: [-1, 245, 256],
+            release: [...FORWARD, 1.2],
+          },
+          {
+            cruiseZ: TREE_Z,
+            ease: [() => ({ ...aimAt(...STAR), fov, dur: 0.5 })],
+            hold: 3,
+            onShow: fireworks.start,
+            onHide: () => greetEl.classList.add('show'),
+          },
+        ];
+        // tour state: stop idx, ease idx, stage
+        let si = 0,
+          ei = 0,
+          stage = 'cruise';
+        function startEase() {
+          const s = STOPS[si];
+          if (!s.ease[ei]) {
+            stage = 'hold';
+            tour.t = 0;
+            s.onShow();
+            return;
+          }
+          const g = s.ease[ei]();
+          easeTo(g.yaw, g.pitch, g.fov, g.dur);
+          stage = 'ease';
+        }
+        function enterStop() {
+          ei = 0;
+          if (camera.position.z >= STOPS[si].cruiseZ) startEase();
+          else stage = 'cruise';
+        }
+        function nextStop() {
+          if (++si < STOPS.length) enterStop();
+          else stage = 'done';
+        }
+        function tourStep(dt) {
+          const s = STOPS[si];
+          if (stage === 'cruise') {
+            camera.position.z = Math.min(
+              s.cruiseZ,
+              camera.position.z + TOUR_SPEED * dt,
+            );
+            if (camera.position.z >= s.cruiseZ) startEase();
+          } else if (stage === 'ease') {
+            if (aimStep(dt)) {
+              ei++;
+              startEase();
+            }
+          } else if (stage === 'hold') {
+            if ((tour.t += dt) >= s.hold) {
+              s.onHide();
+              if (s.release) {
+                stage = 'release';
+                easeTo(...s.release);
+              } else nextStop();
+            }
+          } else if (stage === 'release') {
+            if (aimStep(dt)) nextStop();
+          }
+        }
+        // restart at the street entrance
+        function reset() {
+          camera.position.set(0, 1.7, 8);
+          yaw = Math.PI;
+          pitch = -0.02;
+          setFov(60);
+          si = 0;
+          enterStop();
+          fireworks.stop();
+          greetEl.classList.remove('show');
+          bubbles.hideAll();
+          ptrs.clear();
+          pinchD = 0;
+          prevMid = null;
+          modeBtn.textContent = auto ? 'Ручное управление' : 'Авто-тур';
+          hudEl.style.display = auto ? 'none' : '';
+        }
+        function setMode(v) {
+          auto = v;
+          reset();
+        }
+        modeBtn.addEventListener('click', () => setMode(!auto));
+        return {
+          get auto() {
+            return auto;
+          },
+          setMode,
+          reset,
+          step(dt) {
+            if (!auto) return;
+            tourStep(dt);
+            fireworks.step(dt);
+          },
+          // tour-stop ground stays drift-free
+          keepsClear: (side, z) =>
+            STOPS.some(
+              (r) =>
+                r.clear &&
+                side === r.clear[0] &&
+                z > r.clear[1] &&
+                z < r.clear[2],
+            ),
+          get tour() {
+            return { stop: si, stage };
+          },
+          jump(i) {
+            fireworks.stop();
+            bubbles.hideAll();
+            greetEl.classList.remove('show');
+            si = i;
+            const s = STOPS[i];
+            camera.position.set(0, 1.7, s.cruiseZ);
+            for (const f of s.ease) {
+              const g = f();
+              yaw = g.yaw;
+              pitch = g.pitch;
+              setFov(g.fov);
+            }
+            stage = 'hold';
+            tour.t = 0;
+            s.onShow();
           },
         };
-      }
-      const bubGirl = makeBubble({
-        el: thkG,
-        dotsEl: thkD,
-        anchor: THK[0],
-        chains: [
-          { from: HEADS[0], side: -0.45, bow: -1, dots: thkDs, base: 0 },
-          { from: HEADS[1], side: 0.45, bow: 1, dots: thkDs, base: 5 },
-        ],
-      });
-      const bubTiger = makeBubble({ el: thkT, anchor: THK[1], pad: 46 });
-      const bubSanta = makeBubble({
-        el: thkS,
-        dotsEl: thkSd,
-        anchor: THK[2],
-        chains: [{ from: BUTT, side: 0, bow: 1, dots: thkSds }],
-      });
-      const bubCroc = makeBubble({
-        el: thkC,
-        dotsEl: thkCd,
-        anchor: CROC_TOP,
-        chains: [{ from: CROCH, side: 0, bow: 1, dots: thkCds }],
-      });
-      const bubbles = [bubGirl, bubTiger, bubSanta, bubCroc];
-      const bubblesUpdate = () => bubbles.forEach((b) => b.update());
-      const bubblesHideAll = () => bubbles.forEach((b) => b.hide());
-
-      // Auto tour: stop = cruise -> aim/zoom eases -> hold
-      // (onShow/onHide) -> optional release to forward pose.
-      // clear = [side, z0, z1]: drift-free ground at that stop.
-      const TOUR_SPEED = 6;
-      const FORWARD = [Math.PI, -0.02, 60]; // neutral street-facing pose
-      const STOPS = [
-        {
-          cruiseZ: STOP_Z,
-          ease: [
-            () => ({ ...aimAt(...GIRL), fov, dur: 1.5 }),
-            () => ({ yaw, pitch, fov: fitFov(25, HGIRL), dur: 1 }),
-          ],
-          hold: 7,
-          onShow: () => {
-            bubGirl.show();
-            bubTiger.show();
-          },
-          onHide: () => {
-            bubGirl.hide();
-            bubTiger.hide();
-          },
-          clear: [1, 176, 190],
-        },
-        {
-          // in position post-girls hold => straight to aim
-          cruiseZ: STOP_Z,
-          ease: [() => ({ ...aimAt(...SANTA), fov: 25, dur: 1 })],
-          hold: 5,
-          onShow: bubSanta.show,
-          onHide: bubSanta.hide,
-          release: [...FORWARD, 1],
-        },
-        {
-          cruiseZ: CROC_Z,
-          ease: [
-            () => ({ ...aimAt(...CROC), fov: fitFov(28, HCROC), dur: 1.5 }),
-          ],
-          hold: 7,
-          onShow: bubCroc.show,
-          onHide: bubCroc.hide,
-          clear: [-1, 245, 256],
-          release: [...FORWARD, 1.2],
-        },
-        {
-          cruiseZ: TREE_Z,
-          ease: [() => ({ ...aimAt(...STAR), fov, dur: 0.5 })],
-          hold: 3,
-          onShow: () => (fwOn = true),
-          onHide: () => greetEl.classList.add('show'),
-        },
-      ];
-      const stopClear = (side, z) =>
-        STOPS.some(
-          (r) =>
-            r.clear && side === r.clear[0] && z > r.clear[1] && z < r.clear[2],
-        );
-
-      // tour state: stop idx, ease idx, stage
-      let si = 0,
-        ei = 0,
-        stage = 'cruise';
-      function startEase() {
-        const s = STOPS[si];
-        if (!s.ease[ei]) {
-          stage = 'hold';
-          tour.t = 0;
-          s.onShow();
-          return;
-        }
-        const g = s.ease[ei]();
-        easeTo(g.yaw, g.pitch, g.fov, g.dur);
-        stage = 'ease';
-      }
-      function enterStop() {
-        ei = 0;
-        if (camera.position.z >= STOPS[si].cruiseZ) startEase();
-        else stage = 'cruise';
-      }
-      function nextStop() {
-        if (++si < STOPS.length) enterStop();
-        else stage = 'done';
-      }
-      function tourStep(dt) {
-        const s = STOPS[si];
-        if (stage === 'cruise') {
-          camera.position.z = Math.min(
-            s.cruiseZ,
-            camera.position.z + TOUR_SPEED * dt,
-          );
-          if (camera.position.z >= s.cruiseZ) startEase();
-        } else if (stage === 'ease') {
-          if (aimStep(dt)) {
-            ei++;
-            startEase();
-          }
-        } else if (stage === 'hold') {
-          if ((tour.t += dt) >= s.hold) {
-            s.onHide();
-            if (s.release) {
-              stage = 'release';
-              easeTo(...s.release);
-            } else nextStop();
-          }
-        } else if (stage === 'release') {
-          if (aimStep(dt)) nextStop();
-        }
-      }
-
-      // restart at the street entrance
-      function resetCam() {
-        camera.position.set(0, 1.7, 8);
-        yaw = Math.PI;
-        pitch = -0.02;
-        setFov(60);
-        si = 0;
-        enterStop();
-        fwClear();
-        greetEl.classList.remove('show');
-        bubblesHideAll();
-        ptrs.clear();
-        pinchD = 0;
-        prevMid = null;
-        modeBtn.textContent = auto ? 'Ручное управление' : 'Авто-тур';
-        hudEl.style.display = auto ? 'none' : '';
-      }
-      modeBtn.addEventListener('click', () => {
-        auto = !auto;
-        resetCam();
-      });
+      })();
 
       /* --- snow --- */
       // Snowfall: camera-centred wrap box, per-axis wrap => endless
@@ -3937,7 +3989,7 @@
         if (trand() > 0.5) continue;
         const s = trand() < 0.5 ? 1 : -1;
         // tour stops keep their own ground drift-free
-        if (stopClear(s, z)) continue;
+        if (director.keepsClear(s, z)) continue;
         const r = trand();
         if (r < 0.4) {
           // snow banked along the kerb edge
@@ -3989,7 +4041,7 @@
       scene.add(inst(new THREE.SphereGeometry(1, 12, 8), Msnow, driftXM));
 
       /* --- sim hooks + loop --- */
-      resetCam();
+      director.reset();
       let lastPool = -1;
       let acc = 0,
         frames = 0,
@@ -4005,16 +4057,13 @@
           frames = 0;
           acc = 0;
         }
-        if (auto) {
-          tourStep(dt);
-          if (fwOn) fwStep(dt);
-        }
+        director.step(dt);
         snowStep(dt);
         camera.rotation.order = 'YXZ';
         camera.rotation.y = yaw;
         camera.rotation.x = pitch;
         camera.rotation.z = 0;
-        bubblesUpdate();
+        bubbles.update();
         // garland + tree lights twinkle
         const tt = now * 0.001;
         for (const [mesh, xf] of [
@@ -4101,26 +4150,10 @@
         },
         // dev hook: current run position
         get tour() {
-          return { stop: si, stage };
+          return director.tour;
         },
         // dev hook: jump to stop i (0-3), settled in hold pose
-        setTour(i) {
-          fwClear();
-          bubblesHideAll();
-          greetEl.classList.remove('show');
-          si = i;
-          const s = STOPS[i];
-          camera.position.set(0, 1.7, s.cruiseZ);
-          for (const f of s.ease) {
-            const g = f();
-            yaw = g.yaw;
-            pitch = g.pitch;
-            setFov(g.fov);
-          }
-          stage = 'hold';
-          tour.t = 0;
-          s.onShow();
-        },
+        setTour: (i) => director.jump(i),
       };
     </script>
   </body>
