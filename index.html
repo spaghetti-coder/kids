@@ -262,6 +262,10 @@
         return m;
       }
       const elGeo = new THREE.SphereGeometry(1, 12, 10);
+      // addAt/ellAt with parent bound
+      const at = (par) => (geo, mat, x, y, z) => addAt(par, geo, mat, x, y, z);
+      const atEll = (par) => (mat, x, y, z, wd, ln, ht) =>
+        ellAt(par, elGeo, mat, x, y, z, wd, ln, ht);
       // wavy hide bands; fixed tR order => deterministic tex
       function bands(g, S, y0, h0, h1, g0, g1, jit, fill) {
         let y = y0;
@@ -896,7 +900,10 @@
         return c;
       }
 
-      const tStucco = tex(stuccoC());
+      const cStucco = stuccoC();
+      const cAsphalt = asphaltC();
+      const tStucco = tex(cStucco);
+      const tStucco2 = tex(cStucco, 2, 2);
       const tRoof = tex(roofC());
       const tCorr = tex(corrC());
       const tStone = tex(stoneC());
@@ -933,6 +940,13 @@
       let yaw = Math.PI,
         pitch = -0.02,
         fov = 60; // yaw=PI => facing +z (north)
+      const FOV_MIN = 25,
+        FOV_MAX = 75,
+        PITCH_MIN = -0.5,
+        PITCH_MAX = 1.3;
+      const X_MAX = 9.5,
+        Z_MIN = 2,
+        Z_MAX = 448;
 
       scene.add(new THREE.HemisphereLight(0x33466a, 0x181614, 0.65));
       const moon = new THREE.DirectionalLight(0x7f94c4, 0.38);
@@ -947,7 +961,7 @@
 
       /* --- materials --- */
       const M = {
-        asphalt: tm(tex(asphaltC(), 1, 1)), // UVs baked in meters -> repeat 1,1
+        asphalt: tm(tex(cAsphalt, 1, 1)), // UVs baked in meters -> repeat 1,1
         walk: tm(tex(concreteC(), 1, 1)),
         curb: tm(tex(concreteC(185, 215), 1, 1)),
         ground: tm(tex(concreteC(70, 95), 18, 30)),
@@ -984,7 +998,8 @@
         bal: tm(tBal, 0.9),
         chev: tm(tChev, 0.9),
         mesh: tm(tMesh, 0.9, { color: 0x8fd8b4, side: THREE.DoubleSide }),
-        hedge: tm(tex(stuccoC(), 2, 2), 1, { color: 0x24511f }),
+        gate: tm(tex(gateDiagC()), 0.8),
+        hedge: tm(tStucco2, 1, { color: 0x24511f }),
         palm: tm(tex(frondC(), 1, 1), 1, {
           transparent: true,
           alphaTest: 0.45,
@@ -1003,7 +1018,7 @@
           opacity: 0.62,
           depthWrite: false,
         }),
-        pine: tm(tex(stuccoC(), 2, 2), 1, { color: 0x1c3f1c }),
+        pine: tm(tStucco2, 1, { color: 0x1c3f1c }),
         star: new THREE.MeshBasicMaterial({
           map: tex(starC()),
           transparent: true,
@@ -1065,20 +1080,33 @@
         uv.needsUpdate = true;
         return g;
       }
+      // boxUV + mesh, tile fixed 4
+      function boxAt(w, h, d, mat, x, y, z) {
+        const m = new THREE.Mesh(boxUV(w, h, d, 4), mat);
+        m.position.set(x, y, z);
+        addM(m);
+        return m;
+      }
+      // raw vert/uv arrays -> mesh at x,y,z
+      function rawMesh(v, uv, mat, x, y, z) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        g.computeVertexNormals();
+        const m = new THREE.Mesh(g, mat);
+        m.position.set(x, y, z);
+        addM(m);
+        return m;
+      }
       // bldg box facing street, dep inward
       function bldg(wlot, h, dep, mat, side, za, zb) {
         const zc = (za + zb) / 2;
-        const g = boxUV(dep, h, wlot, 4);
-        const m = new THREE.Mesh(g, mat);
-        m.position.set(side * (FACE + dep / 2), h / 2, zc);
-        addM(m);
-        return m;
+        return boxAt(dep, h, wlot, mat, side * (FACE + dep / 2), h / 2, zc);
       }
       function gableRoof(xext, zext, h, mat, x, z, y) {
         // ridge along z at x=0; slopes face ±x; gable ends ±z
         const s = Math.hypot(xext / 2, h),
           t = 4;
-        const g = new THREE.BufferGeometry();
         // prettier-ignore
         const v = [
           // left slope
@@ -1099,20 +1127,13 @@
           xext / t / 2, 0, xext / t / 1.5, h / t,  xext / t, 0,
           0, 0, xext / t / 2, h / t,  xext / t, 0,
         ];
-        g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-        g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-        g.computeVertexNormals();
-        const m = new THREE.Mesh(g, mat);
-        m.position.set(x, y, z);
-        addM(m);
-        return m;
+        return rawMesh(v, uvs, mat, x, y, z);
       }
       function hipRoof(xext, zext, h, mat, x, z, y) {
         // ridge along z, shortened to rl from centre
         const rl = Math.max(0.4, (zext - xext) / 2),
           sl = Math.hypot(xext / 2, h),
           t = 4;
-        const g = new THREE.BufferGeometry();
         const c = [
           [-xext / 2, -zext / 2],
           [xext / 2, -zext / 2],
@@ -1149,13 +1170,7 @@
           0, 0,  uX, 0,  uL, uSl,
           0, 0,  uX, 0,  uL, uSl,
         ];
-        g.setAttribute('position', new THREE.Float32BufferAttribute(vv, 3));
-        g.setAttribute('uv', new THREE.Float32BufferAttribute(uu, 2));
-        g.computeVertexNormals();
-        const m = new THREE.Mesh(g, mat);
-        m.position.set(x, y, z);
-        addM(m);
-        return m;
+        return rawMesh(vv, uu, mat, x, y, z);
       }
       function flatPlaneX(y, x0, x1, z0, z1, mat, tile) {
         // horizontal plane, uv in meters
@@ -1203,8 +1218,7 @@
         (rand() < litChance ? litM : winM).push(dummy.matrix.clone());
       }
       function door(y, zc, w, h, side) {
-        put(side * (FACE - 0.03), y + h / 2, zc, w, h, side);
-        doorM.push(dummy.matrix.clone());
+        doorAt(side * (FACE - 0.03), y, zc, w, h, side);
       }
       function doorAt(x, y, zc, w, h, side) {
         put(x, y + h / 2, zc, w, h, side);
@@ -1263,6 +1277,10 @@
         box(thk, wallH, zb - za, mat, side * (barX + 0.05), (za + zb) / 2);
         bars(side * barX, za, zb, barY, barH, 'black', step);
       }
+      // lot front wall band, no bars
+      function wall(za, zb, side, { h, mat, x = FRONT, thk = 0.22 }) {
+        box(thk, h, zb - za, mat, side * x, (za + zb) / 2);
+      }
       const winGeo = new THREE.PlaneGeometry(1, 1);
       const sphGeo = new THREE.SphereGeometry(1, 10, 8);
 
@@ -1271,10 +1289,7 @@
       // drainage + curb + sidewalk each side
       for (const s of [-1, 1]) {
         box(0.45, 0.28, LEN, solid(0x232226), s * (HALF + 0.3), LEN / 2);
-        const cg = boxUV(0.35, 0.15, LEN, 4);
-        const c = new THREE.Mesh(cg, M.curb);
-        c.position.set(s * (HALF + 0.62), 0.075, LEN / 2);
-        addM(c);
+        boxAt(0.35, 0.15, LEN, M.curb, s * (HALF + 0.62), 0.075, LEN / 2);
         flatPlaneX(
           0.15,
           s * (HALF + 0.8),
@@ -1338,7 +1353,7 @@
         addM(p);
       }
       // cross paving hints at avenue ends
-      const crossMat = tm(tex(asphaltC(), 6, 3));
+      const crossMat = tm(tex(cAsphalt, 6, 3));
       for (const z of [0, 115, 215, 330, 450]) {
         const p = new THREE.Mesh(new THREE.PlaneGeometry(64, 14), crossMat);
         p.rotation.x = -Math.PI / 2;
@@ -1370,14 +1385,10 @@
         win(1.6, qz2, 1.1, 1.25, side);
         door(0, (za + zb) / 2, 1.0, 2.1, side);
         if (!o.noWall) {
-          box(
-            0.22,
-            R(1.8, 2.1),
-            w,
-            M.stucco(o.wallCol ?? 0x8f8f96),
-            side * FRONT,
-            (za + zb) / 2,
-          );
+          wall(za, zb, side, {
+            h: R(1.8, 2.1),
+            mat: M.stucco(o.wallCol ?? 0x8f8f96),
+          });
           doorAt(side * (WALLX - 0.33), 0, (za + zb) / 2, 2.4, 1.8, side);
         }
       }
@@ -1404,14 +1415,7 @@
         win(1.55, za + w * 0.24, 1.0, 1.15, side, 0.3);
         door(0, zb - w * 0.26, 1.0, 2.1, side);
         if (!o.noWall)
-          box(
-            0.22,
-            1.9,
-            w,
-            M.stucco(o.wallCol ?? 0x99948c),
-            side * FRONT,
-            (za + zb) / 2,
-          );
+          wall(za, zb, side, { h: 1.9, mat: M.stucco(o.wallCol ?? 0x99948c) });
       }
       function shophouse(za, zb, side, o = {}) {
         const w = zb - za,
@@ -1469,7 +1473,7 @@
       }
       function yard(za, zb, side) {
         flatPlaneX(0.01, side * FACE, side * 29, za, zb, M.asphalt, 5);
-        box(0.2, 1.8, zb - za, M.stucco(0x8b8b92), side * FRONT, (za + zb) / 2);
+        wall(za, zb, side, { thk: 0.2, h: 1.8, mat: M.stucco(0x8b8b92) });
         const w = zb - za;
         box(
           7,
@@ -1482,14 +1486,11 @@
         gableRoof(7, w, 0.9, M.corr(0x50565c), side * 25, (za + zb) / 2, 3.1);
       }
       function wallrow(za, zb, side, o = {}) {
-        box(
-          0.24,
-          R(1.9, 2.3),
-          zb - za,
-          M.stucco(o.wallCol ?? pick([0xa8a29a, 0x8f9aa2, 0xb3a48c])),
-          side * FRONT,
-          (za + zb) / 2,
-        );
+        wall(za, zb, side, {
+          thk: 0.24,
+          h: R(1.9, 2.3),
+          mat: M.stucco(o.wallCol ?? pick([0xa8a29a, 0x8f9aa2, 0xb3a48c])),
+        });
         doorAt(side * (WALLX - 0.33), 0, (za + zb) / 2, 3.0, 1.9, side);
         house1(za + 1.5, zb - 1.5, side, {
           dep: o.dep ?? 12,
@@ -1503,9 +1504,7 @@
           dep = 12;
         bldg(w, 6.8, dep, M.stucco(0xd9caa4), side, za, zb);
         cap(dep, w, 0.45, 0.45, M.stucco(0x8a8276), side, (za + zb) / 2, 6.7);
-        const bg = new THREE.Mesh(boxUV(0.5, 2.1, w * 0.9, 4), M.bal);
-        bg.position.set(side * 10.95, 3.6, (za + zb) / 2);
-        addM(bg);
+        boxAt(0.5, 2.1, w * 0.9, M.bal, side * 10.95, 3.6, (za + zb) / 2);
         // plinth 0.23 proud of facade
         box(0.35, 1.2, w, M.stone(0xb9b3a9), side * 10.95, (za + zb) / 2);
         door(0, za + 3, 3.2, 2.4, side);
@@ -1546,9 +1545,7 @@
       }
       function tanBalconyE(za, zb, side) {
         house2(za, zb, side, { col: 0xc9b79a });
-        const b = new THREE.Mesh(boxUV(2.2, 0.16, 2.0, 4), M.stucco(0xb0a288));
-        b.position.set(side * 11.9, 2.9, (za + zb) / 2);
-        addM(b);
+        boxAt(2.2, 0.16, 2, M.stucco(0xb0a288), side * 11.9, 2.9, (za + zb) / 2);
       }
       function whiteModernE(za, zb, side) {
         house2(za, zb, side, { col: 0xd6d6d2, h: 6.4, dep: 11.6, roof: false });
@@ -1573,12 +1570,16 @@
               side,
               yy > 5 ? 0.4 : 0.15,
             );
-          const bb = new THREE.Mesh(
-            boxUV(1.4, 0.12, 2.4, 4),
+          // 9.8..11.2 slab off the facade
+          boxAt(
+            1.4,
+            0.12,
+            2.4,
             M.stucco(0x77716a),
+            side * 10.5,
+            2.75,
+            (a + b) / 2,
           );
-          bb.position.set(side * 10.5, 2.75, (a + b) / 2);
-          addM(bb); // 9.8..11.2 slab off the facade
           door(0, (a + b) / 2, 1.1, 2.2, side);
         }
       }
@@ -1655,24 +1656,14 @@
           (za + zb) / 2,
           4.9,
         );
-        plane(8, 3.4, tm(tex(gateDiagC()), 0.8),
-          side * 10.95,
-          0,
-          (za + zb) / 2,
-          side,
-        );
-        box(0.18, 1.5, zb - za, M.bars, side * WALLX, (za + zb) / 2);
+        plane(8, 3.4, M.gate, side * 10.95, 0, (za + zb) / 2, side);
+        wall(za, zb, side, { thk: 0.18, h: 1.5, mat: M.bars, x: WALLX });
         win(3.6, za + 4, 1.4, 1.2, side, 0.3);
         win(3.6, zb - 4, 1.4, 1.2, side, 0.6);
       }
       function servimasE(za, zb, side) {
         bldg(zb - za, 4.5, 10, M.stone(0xcfcac2), side, za, zb);
-        plane(7, 3.2, tm(tex(gateDiagC()), 0.8),
-          side * 10.95,
-          0,
-          (za + zb) / 2,
-          side,
-        );
+        plane(7, 3.2, M.gate, side * 10.95, 0, (za + zb) / 2, side);
         sign(bannerC, 5.5, 1.2, side * 10.9, 4.9, (za + zb) / 2, side);
       }
       function creamIndE(za, zb, side) {
@@ -1684,25 +1675,15 @@
         });
         box(1.2, 0.25, 22, M.stucco(0x2f6a52), side * 12.6, za + 0.6);
         box(0.2, 2.2, 33, M.stucco(0x9b9b9f), side * FRONT, (za + zb) / 2);
-        const g = boxUV(20, 9, 22, 4);
-        const m = new THREE.Mesh(g, M.mesh);
-        m.position.set(side * 21, 4.5, zb - 11);
-        addM(m);
+        boxAt(20, 9, 22, M.mesh, side * 21, 4.5, zb - 11);
       }
       function stoneWallW(za, zb, side) {
-        box(0.24, 2.1, zb - za, M.stone(0xbdb8ae), side * FRONT, (za + zb) / 2);
+        wall(za, zb, side, { thk: 0.24, h: 2.1, mat: M.stone(0xbdb8ae) });
         doorAt(side * 10.75, 0, za + 8, 2.8, 1.9, side);
         house1(za, zb, side, { noWall: true, dep: 13, col: 0xb9ab97 });
       }
       function greenFenceW(za, zb, side) {
-        box(
-          0.22,
-          1.7,
-          zb - za,
-          M.stucco(0x2f8f4f),
-          side * FRONT,
-          (za + zb) / 2,
-        );
+        wall(za, zb, side, { h: 1.7, mat: M.stucco(0x2f8f4f) });
         for (const z of [za + 4, (za + zb) / 2, zb - 4]) {
           const s = new THREE.Mesh(sphGeo, M.hedge);
           s.position.set(side * 11.6, 1, z);
@@ -1717,14 +1698,12 @@
         });
       }
       function terracottaW(za, zb, side) {
-        box(
-          0.25,
-          2.0,
-          zb - za,
-          M.stucco(0xb5643f),
-          side * 10.65,
-          (za + zb) / 2,
-        );
+        wall(za, zb, side, {
+          thk: 0.25,
+          h: 2.0,
+          mat: M.stucco(0xb5643f),
+          x: 10.65,
+        });
         bars(side * FRONT, za, zb, 2.7, 0.7, 'black', 0.3);
         for (const z of [za + 6, za + 16]) {
           box(2.0, 1.6, 4.4, M.stucco(0x8a8f96), side * 12.5, z);
@@ -1738,7 +1717,12 @@
         });
       }
       function yellowCompoundW(za, zb, side) {
-        box(0.26, 2.3, zb - za, M.stucco(0xe8c24a), side * 10.7, (za + zb) / 2);
+        wall(za, zb, side, {
+          thk: 0.26,
+          h: 2.3,
+          mat: M.stucco(0xe8c24a),
+          x: 10.7,
+        });
         plane(
           3.2,
           2.0,
@@ -1763,14 +1747,7 @@
       }
       function yard45W(za, zb, side) {
         flatPlaneX(0.01, side * FACE, side * 30, za, zb, M.asphalt, 5);
-        box(
-          0.22,
-          1.9,
-          zb - za,
-          M.stucco(0x8f8f96),
-          side * FRONT,
-          (za + zb) / 2,
-        );
+        wall(za, zb, side, { h: 1.9, mat: M.stucco(0x8f8f96) });
         box(
           19,
           0.12,
@@ -1779,10 +1756,7 @@
           side * 21,
           (za + zb) / 2,
         ).translateY(0.006);
-        const w = boxUV(6, 2.6, 19, 4);
-        const wm = new THREE.Mesh(w, M.stucco(0xe8c24a));
-        wm.position.set(side * 13.5, 1.3, zb - 2);
-        addM(wm);
+        boxAt(6, 2.6, 19, M.stucco(0xe8c24a), side * 13.5, 1.3, zb - 2);
         for (const z of [za + 3, za + 8, za + 13]) {
           box(2.1, 1.4, 4.5, solid(0x9aa0a8, 0.6), side * 18, z);
         }
@@ -1794,19 +1768,13 @@
           roofCol: 0x7a7a80,
           dep: 12,
         });
-        box(0.2, 2.0, zb - za, M.bars, side * 10.7, (za + zb) / 2);
+        wall(za, zb, side, { thk: 0.2, h: 2.0, mat: M.bars, x: 10.7 });
       }
       function brickHallW(za, zb, side) {
-        box(0.22, 2.0, zb - za, M.stone(0x8f7d72), side * FRONT, (za + zb) / 2);
-        const b = boxUV(10, 3.2, 12, 4);
-        const bm = new THREE.Mesh(b, M.stucco(0x8a4f3a));
-        bm.position.set(side * 15.5, 1.6, za + 5);
-        addM(bm);
+        wall(za, zb, side, { h: 2.0, mat: M.stone(0x8f7d72) });
+        boxAt(10, 3.2, 12, M.stucco(0x8a4f3a), side * 15.5, 1.6, za + 5);
         gableRoof(10.6, 12.6, 1.2, M.roof(0x7c3f2c), side * 15.5, za + 5, 3.2);
-        const h1 = boxUV(16, 5.5, 12, 4);
-        const hm = new THREE.Mesh(h1, M.stucco(0xc9c9cd));
-        hm.position.set(side * 20, 2.75, zb - 7);
-        addM(hm);
+        boxAt(16, 5.5, 12, M.stucco(0xc9c9cd), side * 20, 2.75, zb - 7);
         gableRoof(16.4, 12.8, 1.8, M.corr(0xb4b8bd), side * 20, zb - 7, 5.5);
         door(0, za + 8, 2.6, 2.2, side);
       }
@@ -1837,7 +1805,12 @@
         ).translateY(2.1);
       }
       function greenWallW(za, zb, side) {
-        box(0.26, 2.2, zb - za, M.stucco(0x2f8f4f), side * 10.7, (za + zb) / 2);
+        wall(za, zb, side, {
+          thk: 0.26,
+          h: 2.2,
+          mat: M.stucco(0x2f8f4f),
+          x: 10.7,
+        });
         box(0.3, 2.4, 10, M.corr(0xe8e6e0), side * 10.9, za + 20);
         house1(za + 4, za + 30, side, {
           noWall: true,
@@ -1858,7 +1831,7 @@
           (za + zb) / 2,
         ).translateY(5.9);
         awning(2.4, 0.16, 22, M.corr(0x6e2a22), side, (za + zb) / 2, 4.3);
-        box(0.2, 2.2, zb - za, M.bars, side * 10.7, (za + zb) / 2);
+        wall(za, zb, side, { thk: 0.2, h: 2.2, mat: M.bars, x: 10.7 });
         win(3.4, za + 4, 1.4, 1.3, side, 0.4);
         win(3.4, zb - 4, 1.4, 1.3, side, 0.1);
       }
@@ -1878,7 +1851,7 @@
           1.5,
           0.1,
           5,
-          tm(tex(stuccoC(), 2, 1), 1, { color: 0x2f6a44 }),
+          tm(tex(cStucco, 2, 1), 1, { color: 0x2f6a44 }),
           side,
           za + 3,
           2.6,
@@ -2279,9 +2252,13 @@
       ])
         poinsettia(z, s, 9.3);
       // placed clear of signs/awnings
-      sign(navBannerC, 3.4, 0.8, -10.75, 3.9, 11.5, -1);
-      sign(navBannerC, 3.4, 0.8, 10.75, 3.2, 378, 1);
-      sign(navBannerC, 3.4, 0.8, -10.75, 6.4, 181, -1);
+      const mNav = new THREE.MeshBasicMaterial({
+        map: tex(navBannerC()),
+        transparent: true,
+      });
+      plane(3.4, 0.8, mNav, -10.75, 3.9, 11.5, -1);
+      plane(3.4, 0.8, mNav, 10.75, 3.2, 378, 1);
+      plane(3.4, 0.8, mNav, -10.75, 6.4, 181, -1);
       // Santa head-first in the townhouse window above the
       // FELIZ NAVIDAD banner (z=183.4, y=8.3); lit, rand-safe.
       const santaMat = solid(0xc02026, 0.9);
@@ -2456,10 +2433,40 @@
         );
         return m;
       }
+      // legs: shin/thigh bones + cuff + boot, mirrored x
+      function dollLegs(g, o) {
+        for (const s of [-1, 1]) {
+          const x = o.x * s;
+          g.add(seg(V3(x, o.s0, 0), V3(x, o.s1, 0), o.sr, Mskin));
+          g.add(seg(V3(x, o.t0, 0), V3(x, o.t1, 0), o.tr, Mskin));
+          addAt(
+            g,
+            new THREE.CylinderGeometry(o.cr, o.cr, o.ch, 8),
+            cuffMat,
+            x,
+            o.cy,
+            0,
+          );
+          addAt(
+            g,
+            new THREE.SphereGeometry(o.br, 9, 7),
+            bootMat,
+            x,
+            o.by,
+            o.bz,
+          ).scale.set(1, 0.55, o.bsz);
+        }
+      }
+      // doll arm: 2 bones a->b->e + hand sphere at h
+      function dollArm(g, a, b, e, h, r1, r2, hr) {
+        g.add(seg(V3(...a), V3(...b), r1, Mskin));
+        g.add(seg(V3(...b), V3(...e), r2, Mskin));
+        addAt(g, new THREE.SphereGeometry(hr, 8, 6), Mskin, h[0], h[1], h[2]);
+      }
       // characters face +z locally; rotY=-PI/2 => local +z -> -x,
       // straight at Santa's window. Face kit: head-local, ex = ±s.
       function shockFace(hd, hair, iris, c) {
-        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
+        const H = at(hd);
         for (const s of [-1, 1]) {
           H(new THREE.SphereGeometry(c.wR, 10, 8), MEW, c.ex * s, c.ey, c.ez);
           H(
@@ -2496,28 +2503,12 @@
       function girlOlder() {
         // 13 y.o., 1.57 m: leash + holds sister's hand
         const g = new THREE.Group();
-        const A = (geo, mat, x, y, z) => addAt(g, geo, mat, x, y, z);
-        for (const s of [-1, 1]) {
-          // shin
-          g.add(seg(V3(0.07 * s, 0.1, 0), V3(0.07 * s, 0.5, 0), 0.05, Mskin));
-          g.add(
-            seg(V3(0.07 * s, 0.48, 0), V3(0.07 * s, 0.82, 0), 0.065, Mskin),
-          ); // thigh
-          A(
-            new THREE.CylinderGeometry(0.056, 0.056, 0.09, 8),
-            cuffMat,
-            0.07 * s,
-            0.15,
-            0,
-          );
-          A(
-            new THREE.SphereGeometry(0.085, 9, 7),
-            bootMat,
-            0.07 * s,
-            0.05,
-            0.035,
-          ).scale.set(1, 0.55, 1.5);
-        }
+        const A = at(g);
+        dollLegs(g, {
+          x: 0.07, s0: 0.1, s1: 0.5, sr: 0.05, t0: 0.48, t1: 0.82,
+          tr: 0.065, cr: 0.056, ch: 0.09, cy: 0.15, br: 0.085, by: 0.05,
+          bz: 0.035, bsz: 1.5,
+        });
         A(
           new THREE.CylinderGeometry(0.14, 0.27, 0.46, 12),
           MdressA,
@@ -2551,19 +2542,22 @@
         // sleeves
         A(new THREE.SphereGeometry(0.062, 8, 6), MdressA, -0.145, 1.27, 0);
         A(new THREE.SphereGeometry(0.062, 8, 6), MdressA, 0.145, 1.27, 0);
-        // leash arm
-        g.add(seg(V3(-0.145, 1.27, 0), V3(-0.2, 1.12, 0.14), 0.042, Mskin));
-        g.add(seg(V3(-0.2, 1.12, 0.14), V3(-0.26, 0.97, 0.3), 0.036, Mskin));
-        A(new THREE.SphereGeometry(0.05, 8, 6), Mskin, -0.265, 0.955, 0.315);
-        // sister arm
-        g.add(seg(V3(0.145, 1.27, 0), V3(0.24, 1.1, -0.01), 0.042, Mskin));
-        g.add(seg(V3(0.24, 1.1, -0.01), V3(0.335, 0.955, 0), 0.036, Mskin));
-        A(new THREE.SphereGeometry(0.05, 8, 6), Mskin, 0.345, 0.945, 0.005);
+        // leash arm / sister arm
+        dollArm(
+          g,
+          [-0.145, 1.27, 0], [-0.2, 1.12, 0.14], [-0.26, 0.97, 0.3],
+          [-0.265, 0.955, 0.315], 0.042, 0.036, 0.05,
+        );
+        dollArm(
+          g,
+          [0.145, 1.27, 0], [0.24, 1.1, -0.01], [0.335, 0.955, 0],
+          [0.345, 0.945, 0.005], 0.042, 0.036, 0.05,
+        );
         const hd = new THREE.Group();
         hd.position.set(0, 1.3, 0);
         hd.rotation.x = -0.35;
         g.add(hd);
-        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
+        const H = at(hd);
         H(new THREE.SphereGeometry(0.105, 12, 10), Mskin, 0, 0.135, 0);
         H(
           new THREE.SphereGeometry(0.115, 12, 9, 0, 6.283, 0, 1.3),
@@ -2599,29 +2593,12 @@
       function girlLittle() {
         // 6 y.o., 1.10 m: one hand up, one to chest
         const g = new THREE.Group();
-        const A = (geo, mat, x, y, z) => addAt(g, geo, mat, x, y, z);
-        for (const s of [-1, 1]) {
-          g.add(
-            seg(V3(0.055 * s, 0.09, 0), V3(0.055 * s, 0.33, 0), 0.042, Mskin),
-          );
-          g.add(
-            seg(V3(0.055 * s, 0.31, 0), V3(0.055 * s, 0.53, 0), 0.055, Mskin),
-          );
-          A(
-            new THREE.CylinderGeometry(0.048, 0.048, 0.08, 8),
-            cuffMat,
-            0.055 * s,
-            0.135,
-            0,
-          );
-          A(
-            new THREE.SphereGeometry(0.075, 9, 7),
-            bootMat,
-            0.055 * s,
-            0.045,
-            0.03,
-          ).scale.set(1, 0.55, 1.4);
-        }
+        const A = at(g);
+        dollLegs(g, {
+          x: 0.055, s0: 0.09, s1: 0.33, sr: 0.042, t0: 0.31, t1: 0.53,
+          tr: 0.055, cr: 0.048, ch: 0.08, cy: 0.135, br: 0.075, by: 0.045,
+          bz: 0.03, bsz: 1.4,
+        });
         A(
           new THREE.CylinderGeometry(0.095, 0.2, 0.44, 12),
           MdressB,
@@ -2639,19 +2616,22 @@
         A(new THREE.CylinderGeometry(0.04, 0.046, 0.08, 8), Mskin, 0, 0.87, 0);
         A(new THREE.SphereGeometry(0.05, 8, 6), MdressB, -0.105, 0.82, 0);
         A(new THREE.SphereGeometry(0.05, 8, 6), MdressB, 0.105, 0.82, 0);
-        // arm up to sister
-        g.add(seg(V3(-0.105, 0.82, 0), V3(-0.21, 0.88, 0.01), 0.035, Mskin));
-        g.add(seg(V3(-0.21, 0.88, 0.01), V3(-0.3, 0.97, 0), 0.03, Mskin));
-        A(new THREE.SphereGeometry(0.045, 8, 6), Mskin, -0.31, 0.985, 0);
-        // arm to chest
-        g.add(seg(V3(0.105, 0.82, 0), V3(0.16, 0.68, 0.05), 0.035, Mskin));
-        g.add(seg(V3(0.16, 0.68, 0.05), V3(0.07, 0.73, 0.13), 0.03, Mskin));
-        A(new THREE.SphereGeometry(0.045, 8, 6), Mskin, 0.06, 0.74, 0.145);
+        // arm up to sister / arm to chest
+        dollArm(
+          g,
+          [-0.105, 0.82, 0], [-0.21, 0.88, 0.01], [-0.3, 0.97, 0],
+          [-0.31, 0.985, 0], 0.035, 0.03, 0.045,
+        );
+        dollArm(
+          g,
+          [0.105, 0.82, 0], [0.16, 0.68, 0.05], [0.07, 0.73, 0.13],
+          [0.06, 0.74, 0.145], 0.035, 0.03, 0.045,
+        );
         const hd = new THREE.Group();
         hd.position.set(0, 0.86, 0);
         hd.rotation.x = -0.38;
         g.add(hd);
-        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
+        const H = at(hd);
         H(new THREE.SphereGeometry(0.1, 12, 10), Mskin, 0, 0.12, 0);
         H(
           new THREE.SphereGeometry(0.106, 12, 8, 0, 6.283, 0, 1.0),
@@ -2686,9 +2666,8 @@
       function tigerBuild() {
         // adult tiger ~2.5 m, shoulder ~1.1 m, mid-stare
         const g = new THREE.Group();
-        const A = (geo, mat, x, y, z) => addAt(g, geo, mat, x, y, z);
-        const EL = (mat, x, y, z, wd, ln, ht) =>
-          ellAt(g, elGeo, mat, x, y, z, wd, ln, ht);
+        const A = at(g);
+        const EL = atEll(g);
         // torso: anatomy parts, not one cylinder
         A(
           new THREE.CylinderGeometry(0.4, 0.28, 1.1, 14),
@@ -2763,7 +2742,7 @@
         hd.position.set(0, 1.0, 0.78);
         hd.rotation.x = -0.38;
         g.add(hd);
-        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
+        const H = at(hd);
         H(
           new THREE.SphereGeometry(0.27, 12, 10),
           Morange,
@@ -2902,9 +2881,8 @@
       // snout at right kerb; trand-only jitter.
       function crocBuild() {
         const g = new THREE.Group();
-        const A = (geo, mat, x, y, z) => addAt(g, geo, mat, x, y, z);
-        const EL = (mat, x, y, z, wd, ln, ht) =>
-          ellAt(g, elGeo, mat, x, y, z, wd, ln, ht);
+        const A = at(g);
+        const EL = atEll(g);
         EL(Mcroc, 0, 0.21, -0.5, 0.25, 0.36, 0.21); // rump
         EL(Mcroc, 0, 0.21, -0.05, 0.27, 0.4, 0.22); // barrel
         EL(Mcroc, 0, 0.2, 0.28, 0.25, 0.24, 0.18); // chest
@@ -3009,7 +2987,7 @@
         hd.position.set(0, 0.18, 0.62);
         hd.rotation.x = 0.02;
         g.add(hd);
-        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
+        const H = at(hd);
         H(sphGeo, Mcroc, 0, 0.03, 0).scale.set(0.17, 0.135, 0.19); // skull
         H(sphGeo, Mcroc, 0, -0.035, 0.36).scale.set(
           0.1,
@@ -3317,13 +3295,16 @@
 
       /* --- controls --- */
       const canvas = renderer.domElement;
+      // screen focal length, px
+      const focal = () =>
+        canvas.clientHeight / 2 / Math.tan((fov * Math.PI) / 360);
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
       const ptrs = new Map();
       let pinchD = 0,
         prevMid = null;
       // yaw drags image vertically (y down) => pitch absorbs it
       function dragView(x, y, dx, dy) {
-        const f = canvas.clientHeight / 2 / Math.tan((fov * Math.PI) / 360);
+        const f = focal();
         const sx = x - canvas.clientWidth / 2,
           sy = y - canvas.clientHeight / 2;
         const cp = Math.cos(pitch),
@@ -3336,15 +3317,15 @@
         yaw += (jyy * dx - jxy * dy) / det;
         pitch = THREE.MathUtils.clamp(
           pitch + (jxx * dy - jyx * dx) / det,
-          -0.5,
-          1.3,
+          PITCH_MIN,
+          PITCH_MAX,
         );
       }
       // LMB / 1 finger: ground pinned under cursor; exact solve
       // C = G - t*dir, t from fixed eye height => no drift.
       // shortcut: t clamped 1.5..25 m => no pin at feet/horizon.
       function rayDir(x, y) {
-        const f = canvas.clientHeight / 2 / Math.tan((fov * Math.PI) / 360);
+        const f = focal();
         const sx = (x - canvas.clientWidth / 2) / f,
           sy = (y - canvas.clientHeight / 2) / f;
         // Rx(pitch)*(sx,-sy,-1), then Ry(yaw)
@@ -3375,8 +3356,8 @@
       function walkTo(g, x, y) {
         const d = rayDir(x, y),
           t = grabDist(d);
-        camera.position.x = THREE.MathUtils.clamp(g.x - d.x * t, -9.5, 9.5);
-        camera.position.z = THREE.MathUtils.clamp(g.z - d.z * t, 2, 448);
+        camera.position.x = THREE.MathUtils.clamp(g.x - d.x * t, -X_MAX, X_MAX);
+        camera.position.z = THREE.MathUtils.clamp(g.z - d.z * t, Z_MIN, Z_MAX);
       }
       canvas.addEventListener('pointerdown', (e) => {
         if (auto) return;
@@ -3417,7 +3398,8 @@
           p.y = e.clientY;
           const [a, b] = [...ptrs.values()];
           const d = Math.hypot(a.x - b.x, a.y - b.y);
-          if (pinchD) setFov(THREE.MathUtils.clamp((fov * pinchD) / d, 25, 75));
+          if (pinchD)
+            setFov(THREE.MathUtils.clamp((fov * pinchD) / d, FOV_MIN, FOV_MAX));
           pinchD = d;
           prevMid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
           if (oldMid) {
@@ -3449,7 +3431,7 @@
         (e) => {
           e.preventDefault();
           if (auto) return;
-          setFov(THREE.MathUtils.clamp(fov + e.deltaY * 0.03, 25, 75));
+          setFov(THREE.MathUtils.clamp(fov + e.deltaY * 0.03, FOV_MIN, FOV_MAX));
         },
         { passive: false },
       );
@@ -4054,20 +4036,21 @@
         for (const l of santaLegs)
           l.hip.rotation.z = -1.57 + 0.4 * Math.sin(tt * 6.283 + l.ph);
         // point-light pool -> 6 nearest lamps
-        const idx = lampPos
-          .map(([z]) => z)
-          .map((z, i) => [Math.abs(camera.position.z - z), i])
-          .sort((a, b) => a[0] - b[0])
-          .slice(0, 6)
-          .map((x) => x[1])
-          .join(',');
+        const cz = camera.position.z;
+        const near = lampPos
+          .map((_, i) => i)
+          .sort(
+            (a, b) =>
+              Math.abs(cz - lampPos[a][0]) - Math.abs(cz - lampPos[b][0]),
+          )
+          .slice(0, 6);
+        const idx = near.join(',');
         if (idx !== lastPool) {
           lastPool = idx;
-          const list = idx.split(',').map(Number);
-          pool.forEach((l, i) => {
-            const [z, s] = lampPos[list[i]];
-            l.position.set(s * (HALF - 0.8), 7.3, z);
-            l.intensity = 115;
+          near.forEach((li, i) => {
+            const [z, s] = lampPos[li];
+            pool[i].position.set(s * (HALF - 0.8), 7.3, z);
+            pool[i].intensity = 115;
           });
         } // sit under the lamp head
         renderer.render(scene, camera);
@@ -4102,19 +4085,19 @@
           return camera.aspect;
         },
         moveTo(z) {
-          camera.position.z = THREE.MathUtils.clamp(z, 2, 448);
+          camera.position.z = THREE.MathUtils.clamp(z, Z_MIN, Z_MAX);
           lastPool = -1;
         },
         setX(x) {
-          camera.position.x = THREE.MathUtils.clamp(x, -9.5, 9.5);
+          camera.position.x = THREE.MathUtils.clamp(x, -X_MAX, X_MAX);
         },
         look(y, p) {
           yaw = y;
-          pitch = THREE.MathUtils.clamp(p, -0.5, 1.3);
+          pitch = THREE.MathUtils.clamp(p, PITCH_MIN, PITCH_MAX);
         },
         project: toScreen,
         zoom(v) {
-          setFov(THREE.MathUtils.clamp(v, 25, 75));
+          setFov(THREE.MathUtils.clamp(v, FOV_MIN, FOV_MAX));
         },
         // dev hook: current run position
         get tour() {
