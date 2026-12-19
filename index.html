@@ -245,6 +245,42 @@
         g.arcTo(x, y, x + w, y, r);
         g.closePath();
       }
+      const solid = (color, roughness = 1, extra = {}) =>
+        new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+      const tm = (map, roughness = 1, extra = {}) =>
+        new THREE.MeshStandardMaterial({ map, roughness, ...extra });
+      // mesh into a parent at a position; character builders alias these
+      function addAt(par, geo, mat, x, y, z) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        par.add(m);
+        return m;
+      }
+      // ellipsoid with poles along z (the spine), so hide stripes ring the body
+      function ellAt(par, geo, mat, x, y, z, wd, ln, ht) {
+        const m = addAt(par, geo, mat, x, y, z);
+        m.rotation.x = Math.PI / 2;
+        m.scale.set(wd, ln, ht);
+        return m;
+      }
+      const elGeo = new THREE.SphereGeometry(1, 12, 10);
+      // wavy cross-bands over a hide canvas; per iteration the tR draw order
+      // (h, fwd edge, back edge, gap = 20 draws) is part of the texture
+      function bands(g, S, y0, h0, h1, g0, g1, jit, fill) {
+        let y = y0;
+        while (y < S) {
+          const h = tR(h0, h1);
+          g.fillStyle = fill;
+          g.beginPath();
+          g.moveTo(-4, y);
+          for (let x = 0; x <= S; x += 32) g.lineTo(x, y + tR(-jit, jit));
+          g.lineTo(S + 4, y + h);
+          for (let x = S; x >= 0; x -= 32) g.lineTo(x, y + h + tR(-jit, jit));
+          g.closePath();
+          g.fill();
+          y += h + tR(g0, g1);
+        }
+      }
 
       /* ================= procedural textures ================= */
       function asphaltC() {
@@ -914,116 +950,53 @@
 
       /* ================= materials ================= */
       const M = {
-        asphalt: new THREE.MeshStandardMaterial({
-          map: tex(asphaltC(), 1, 1),
-          roughness: 1,
-        }), // UVs baked in meters -> repeat 1,1
-        walk: new THREE.MeshStandardMaterial({
-          map: tex(concreteC(), 1, 1),
-          roughness: 1,
-        }),
-        curb: new THREE.MeshStandardMaterial({
-          map: tex(concreteC(185, 215), 1, 1),
-          roughness: 1,
-        }),
-        ground: new THREE.MeshStandardMaterial({
-          map: tex(concreteC(70, 95), 18, 30),
-          roughness: 1,
-        }),
-        hump: new THREE.MeshStandardMaterial({ color: 0x3c3d43, roughness: 1 }),
+        asphalt: tm(tex(asphaltC(), 1, 1)), // UVs baked in meters -> repeat 1,1
+        walk: tm(tex(concreteC(), 1, 1)),
+        curb: tm(tex(concreteC(185, 215), 1, 1)),
+        ground: tm(tex(concreteC(70, 95), 18, 30)),
+        hump: solid(0x3c3d43),
         hcap: new THREE.MeshBasicMaterial({
           map: tex(hcapC()),
           transparent: true,
         }),
-        win: new THREE.MeshStandardMaterial({
-          map: tWin,
-          roughness: 0.35,
-          metalness: 0.1,
-        }),
-        winLit: new THREE.MeshStandardMaterial({
-          map: tWin,
+        win: tm(tWin, 0.35, { metalness: 0.1 }),
+        winLit: tm(tWin, 0.4, {
           emissiveMap: tWinLit,
           emissive: 0xffffff,
           emissiveIntensity: 1.15,
-          roughness: 0.4,
         }),
-        door: new THREE.MeshStandardMaterial({ map: tDoor, roughness: 0.9 }),
-        bars: new THREE.MeshStandardMaterial({
-          color: 0x17181c,
-          metalness: 0.6,
-          roughness: 0.45,
-        }),
-        barsTeal: new THREE.MeshStandardMaterial({
-          color: 0x4db9c9,
-          metalness: 0.4,
-          roughness: 0.6,
-        }),
+        door: tm(tDoor, 0.9),
+        bars: solid(0x17181c, 0.45, { metalness: 0.6 }),
+        barsTeal: solid(0x4db9c9, 0.6, { metalness: 0.4 }),
         roof: (col) =>
-          new THREE.MeshStandardMaterial({
-            map: tRoof,
+          tm(tRoof, 1, {
             color: col,
-            roughness: 1,
             side: THREE.DoubleSide,
             flatShading: true,
           }),
         corr: (col) =>
-          new THREE.MeshStandardMaterial({
-            map: tCorr,
+          tm(tCorr, 0.75, {
             color: col,
-            roughness: 0.75,
             metalness: 0.25,
             side: THREE.DoubleSide,
             flatShading: true,
           }),
-        stone: (col = 0xffffff) =>
-          new THREE.MeshStandardMaterial({
-            map: tStone,
-            color: col,
-            roughness: 1,
-          }),
-        mosaic: new THREE.MeshStandardMaterial({
-          map: tMosaic,
-          roughness: 0.9,
-        }),
-        stucco: (col) =>
-          new THREE.MeshStandardMaterial({
-            map: tStucco,
-            color: col,
-            roughness: 0.95,
-          }),
-        bal: new THREE.MeshStandardMaterial({ map: tBal, roughness: 0.9 }),
-        chev: new THREE.MeshStandardMaterial({ map: tChev, roughness: 0.9 }),
-        mesh: new THREE.MeshStandardMaterial({
-          map: tMesh,
-          color: 0x8fd8b4,
-          roughness: 0.9,
-          side: THREE.DoubleSide,
-        }),
-        hedge: new THREE.MeshStandardMaterial({
-          map: tex(stuccoC(), 2, 2),
-          color: 0x24511f,
-          roughness: 1,
-        }),
-        palm: new THREE.MeshStandardMaterial({
-          map: tex(frondC(), 1, 1),
+        stone: (col = 0xffffff) => tm(tStone, 1, { color: col }),
+        mosaic: tm(tMosaic, 0.9),
+        stucco: (col) => tm(tStucco, 0.95, { color: col }),
+        bal: tm(tBal, 0.9),
+        chev: tm(tChev, 0.9),
+        mesh: tm(tMesh, 0.9, { color: 0x8fd8b4, side: THREE.DoubleSide }),
+        hedge: tm(tex(stuccoC(), 2, 2), 1, { color: 0x24511f }),
+        palm: tm(tex(frondC(), 1, 1), 1, {
           transparent: true,
           alphaTest: 0.45,
           side: THREE.DoubleSide,
           color: 0xffffff,
-          roughness: 1,
         }),
-        trunk: new THREE.MeshStandardMaterial({
-          color: 0x5b4a34,
-          roughness: 1,
-        }),
-        poleA: new THREE.MeshStandardMaterial({
-          map: tex(poleC(false), 1, 1),
-          roughness: 0.9,
-        }),
-        poleB: new THREE.MeshStandardMaterial({
-          map: tex(poleC(true), 1, 1),
-          roughness: 0.9,
-        }),
+        trunk: solid(0x5b4a34),
+        poleA: tm(tex(poleC(false), 1, 1), 0.9),
+        poleB: tm(tex(poleC(true), 1, 1), 0.9),
         wire: new THREE.MeshBasicMaterial({ color: 0x0a0a0c }),
         lamp: new THREE.MeshBasicMaterial({ color: 0xffe0b0 }),
         decal: new THREE.MeshBasicMaterial({
@@ -1033,11 +1006,7 @@
           opacity: 0.62,
           depthWrite: false,
         }),
-        pine: new THREE.MeshStandardMaterial({
-          map: tex(stuccoC(), 2, 2),
-          color: 0x1c3f1c,
-          roughness: 1,
-        }),
+        pine: tm(tex(stuccoC(), 2, 2), 1, { color: 0x1c3f1c }),
         star: new THREE.MeshBasicMaterial({
           map: tex(starC()),
           transparent: true,
@@ -1046,43 +1015,27 @@
           side: THREE.DoubleSide,
         }),
         bulb: new THREE.MeshBasicMaterial({ color: 0xffffff }), // tinted per-instance via instanceColor
-        fig: new THREE.MeshStandardMaterial({ color: 0x33281f, roughness: 1 }),
-        hay: new THREE.MeshStandardMaterial({ color: 0xb9963f, roughness: 1 }),
-        cloth: new THREE.MeshStandardMaterial({
-          color: 0x41609a,
-          roughness: 1,
-        }),
-        pot: new THREE.MeshStandardMaterial({ color: 0xa85a32, roughness: 1 }),
-        bract: new THREE.MeshStandardMaterial({
-          color: 0xc0181f,
-          roughness: 0.9,
-        }),
-        leafG: new THREE.MeshStandardMaterial({
-          color: 0x23501f,
-          roughness: 1,
-        }),
-        orn: new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          roughness: 0.35,
-          metalness: 0.5,
-        }),
-        gift: new THREE.MeshStandardMaterial({
-          color: 0xd9b23a,
-          roughness: 0.4,
-          metalness: 0.3,
-        }),
+        fig: solid(0x33281f),
+        hay: solid(0xb9963f),
+        cloth: solid(0x41609a),
+        pot: solid(0xa85a32),
+        bract: solid(0xc0181f, 0.9),
+        leafG: solid(0x23501f),
+        orn: solid(0xffffff, 0.35, { metalness: 0.5 }),
+        gift: solid(0xd9b23a, 0.4, { metalness: 0.3 }),
       };
 
       /* ================= geometry helpers ================= */
       const dummy = new THREE.Object3D();
+      // one shared unit box for all scaled box() meshes (cf. poGeo pattern)
+      const unitBox = new THREE.BoxGeometry(1, 1, 1);
       const solids = [];
       function addM(m) {
         solids.push(m);
         return m;
       }
       function box(w, h, d, mat, x, z, base = 0) {
-        const g = new THREE.BoxGeometry(1, 1, 1);
-        const m = new THREE.Mesh(g, mat);
+        const m = new THREE.Mesh(unitBox, mat);
         m.scale.set(w, h, d);
         m.position.set(x, base + h / 2, z);
         addM(m);
@@ -1316,21 +1269,13 @@
         bars(side * barX, za, zb, barY, barH, 'black', step);
       }
       const winGeo = new THREE.PlaneGeometry(1, 1);
-      const doorGeo = new THREE.PlaneGeometry(1, 1);
-      const barGeo = new THREE.BoxGeometry(1, 1, 1);
+      const sphGeo = new THREE.SphereGeometry(1, 10, 8);
 
       /* ================= street ================= */
       flatPlaneX(0, -HALF, HALF, 0, LEN, M.asphalt, 5);
       // drainage + curb + sidewalk each side
       for (const s of [-1, 1]) {
-        box(
-          0.45,
-          0.28,
-          LEN,
-          new THREE.MeshStandardMaterial({ color: 0x232226, roughness: 1 }),
-          s * (HALF + 0.3),
-          LEN / 2,
-        );
+        box(0.45, 0.28, LEN, solid(0x232226), s * (HALF + 0.3), LEN / 2);
         const cg = boxUV(0.35, 0.15, LEN, 4);
         const c = new THREE.Mesh(cg, M.curb);
         c.position.set(s * (HALF + 0.62), 0.075, LEN / 2);
@@ -1354,10 +1299,7 @@
       addM(ground);
 
       // yellow centerlines mid-block
-      const yline = new THREE.MeshStandardMaterial({
-        color: 0xb9a02a,
-        roughness: 1,
-      });
+      const yline = solid(0xb9a02a);
       for (const [a, b] of [
         [30, 105],
         [230, 320],
@@ -1374,18 +1316,20 @@
         map: tRed,
         transparent: true,
       });
+      const redGeo = new THREE.PlaneGeometry(0.9, 1.35);
       for (const [z, s] of [
         [58, -1],
         [218, 1],
         [300, -1],
       ]) {
         box(HALF * 2, 0.12, 3.4, M.hump, s * 0.2, z);
-        const p = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.35), mRed);
+        const p = new THREE.Mesh(redGeo, mRed);
         p.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
         p.position.set(s * 8.3, 2.0, z);
         addM(p);
       }
       // handicap pads
+      const hcapGeo = new THREE.PlaneGeometry(2.1, 1.5);
       for (const [z, s] of [
         [211, -1],
         [222, -1],
@@ -1394,17 +1338,13 @@
         [346, -1],
         [404, 1],
       ]) {
-        const p = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.5), M.hcap);
+        const p = new THREE.Mesh(hcapGeo, M.hcap);
         p.rotation.x = -Math.PI / 2;
-        p.rotation.z = -s * 0;
         p.position.set(s * (HALF + 1.9), 0.155, z);
         addM(p);
       }
       // cross paving hints at avenue ends
-      const crossMat = new THREE.MeshStandardMaterial({
-        map: tex(asphaltC(), 6, 3),
-        roughness: 1,
-      });
+      const crossMat = tm(tex(asphaltC(), 6, 3));
       for (const z of [0, 115, 215, 330, 450]) {
         const p = new THREE.Mesh(new THREE.PlaneGeometry(64, 14), crossMat);
         p.rotation.x = -Math.PI / 2;
@@ -1590,7 +1530,7 @@
         plane(
           2.2,
           2.6,
-          new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.9 }),
+          solid(0x7a5230, 0.9),
           side * 10.95,
           0,
           (za + zb) / 2,
@@ -1694,7 +1634,7 @@
         plane(
           2.8,
           1.8,
-          new THREE.MeshStandardMaterial({ color: 0x7a3a2c, roughness: 0.9 }),
+          solid(0x7a3a2c, 0.9),
           side * 10.5,
           0,
           za + 13,
@@ -1720,13 +1660,7 @@
           (za + zb) / 2,
           4.9,
         );
-        plane(
-          8,
-          3.4,
-          new THREE.MeshStandardMaterial({
-            map: tex(gateDiagC()),
-            roughness: 0.8,
-          }),
+        plane(8, 3.4, tm(tex(gateDiagC()), 0.8),
           side * 10.95,
           0,
           (za + zb) / 2,
@@ -1738,13 +1672,7 @@
       }
       function servimasE(za, zb, side) {
         bldg(zb - za, 4.5, 10, M.stone(0xcfcac2), side, za, zb);
-        plane(
-          7,
-          3.2,
-          new THREE.MeshStandardMaterial({
-            map: tex(gateDiagC()),
-            roughness: 0.8,
-          }),
+        plane(7, 3.2, tm(tex(gateDiagC()), 0.8),
           side * 10.95,
           0,
           (za + zb) / 2,
@@ -1781,7 +1709,7 @@
           (za + zb) / 2,
         );
         for (const z of [za + 4, (za + zb) / 2, zb - 4]) {
-          const s = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), M.hedge);
+          const s = new THREE.Mesh(sphGeo, M.hedge);
           s.position.set(side * 11.6, 1, z);
           s.scale.set(1, 1.15, 1);
           addM(s);
@@ -1805,14 +1733,7 @@
         bars(side * FRONT, za, zb, 2.7, 0.7, 'black', 0.3);
         for (const z of [za + 6, za + 16]) {
           box(2.0, 1.6, 4.4, M.stucco(0x8a8f96), side * 12.5, z);
-          box(
-            1.9,
-            1.4,
-            4.2,
-            new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.7 }),
-            side * 12.5,
-            z,
-          );
+          box(1.9, 1.4, 4.2, solid(0x2a2d33, 0.7), side * 12.5, z);
         }
         house1(za, zb, side, {
           noWall: true,
@@ -1826,7 +1747,7 @@
         plane(
           3.2,
           2.0,
-          new THREE.MeshStandardMaterial({ color: 0x7a3a2c, roughness: 0.9 }),
+          solid(0x7a3a2c, 0.9),
           side * 10.85,
           0,
           zb - 4,
@@ -1859,7 +1780,7 @@
           19,
           0.12,
           19,
-          new THREE.MeshStandardMaterial({ color: 0x1c1d21, roughness: 1 }),
+          solid(0x1c1d21),
           side * 21,
           (za + zb) / 2,
         ).translateY(0.006);
@@ -1868,14 +1789,7 @@
         wm.position.set(side * 13.5, 1.3, zb - 2);
         addM(wm);
         for (const z of [za + 3, za + 8, za + 13]) {
-          box(
-            2.1,
-            1.4,
-            4.5,
-            new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.6 }),
-            side * 18,
-            z,
-          );
+          box(2.1, 1.4, 4.5, solid(0x9aa0a8, 0.6), side * 18, z);
         }
       }
       function grayWallsW(za, zb, side) {
@@ -1969,11 +1883,7 @@
           1.5,
           0.1,
           5,
-          new THREE.MeshStandardMaterial({
-            map: tex(stuccoC(), 2, 1),
-            color: 0x2f6a44,
-            roughness: 1,
-          }),
+          tm(tex(stuccoC(), 2, 1), 1, { color: 0x2f6a44 }),
           side,
           za + 3,
           2.6,
@@ -2152,6 +2062,7 @@
       }
       /* ================= streetlights + wires ================= */
       const lampPos = [];
+      const decalGeo = new THREE.PlaneGeometry(22, 22);
       const poleGeo = new THREE.CylinderGeometry(0.12, 0.16, 8, 6);
       const armGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.7, 5);
       for (let i = 0; i < 12; i++) {
@@ -2180,7 +2091,7 @@
           addM(tr);
         }
         lampPos.push([z, side]);
-        const d = new THREE.Mesh(new THREE.PlaneGeometry(22, 22), M.decal);
+        const d = new THREE.Mesh(decalGeo, M.decal);
         d.rotation.x = -Math.PI / 2;
         d.position.set(side * (HALF - 1), 0.06, z);
         d.renderOrder = 3;
@@ -2328,10 +2239,7 @@
         for (let i = 0; i < 3; i++) {
           const k = new THREE.Mesh(
             new THREE.CylinderGeometry(0.1, 0.16, 0.5, 6),
-            new THREE.MeshStandardMaterial({
-              color: [0xa3352b, 0xc9a227, 0x5a4a8a][i],
-              roughness: 1,
-            }),
+            solid([0xa3352b, 0xc9a227, 0x5a4a8a][i]),
           );
           k.position.set(x + (i - 1) * 0.42, 0.4, z - 1.7);
           addM(k);
@@ -2383,18 +2291,9 @@
       /* --- Santa stuck head-first in the townhouse window above the FELIZ NAVIDAD banner ---
    Mid-turn (z 177-187) top-floor window sits at z=183.4,y=8.3 (fixed townhousesE geometry).
    Overlay forces it lit without touching the seeded rand() layout stream. */
-      const santaMat = new THREE.MeshStandardMaterial({
-        color: 0xc02026,
-        roughness: 0.9,
-      });
-      const cuffMat = new THREE.MeshStandardMaterial({
-        color: 0xf2ede2,
-        roughness: 0.9,
-      });
-      const bootMat = new THREE.MeshStandardMaterial({
-        color: 0x17141a,
-        roughness: 0.6,
-      });
+      const santaMat = solid(0xc02026, 0.9);
+      const cuffMat = solid(0xf2ede2, 0.9);
+      const bootMat = solid(0x17141a, 0.6);
       plane(
         1.3,
         1.5,
@@ -2475,90 +2374,30 @@
           g.fillStyle = `rgba(${(180 + trand() * 45) | 0},${(95 + trand() * 45) | 0},40,${trand() * 0.1})`;
           g.fillRect(trand() * S, trand() * S, tR(3, 10), tR(2, 5));
         }
-        let y = -10; // wavy body-axis rings
-        while (y < S) {
-          const h = tR(9, 17);
-          g.fillStyle = '#18130f';
-          g.beginPath();
-          g.moveTo(-4, y);
-          for (let x = 0; x <= S; x += 32) g.lineTo(x, y + tR(-7, 7));
-          g.lineTo(S + 4, y + h);
-          for (let x = S; x >= 0; x -= 32) g.lineTo(x, y + h + tR(-7, 7));
-          g.closePath();
-          g.fill();
-          y += h + tR(20, 34);
-        }
+        bands(g, S, -10, 9, 17, 20, 34, 7, '#18130f'); // wavy body-axis rings
         return c;
       }
       const tTiger = tex(tigerC());
-      const Mfur = new THREE.MeshStandardMaterial({
-        map: tTiger,
-        roughness: 1,
-      });
-      const Morange = new THREE.MeshStandardMaterial({
-        color: 0xd97e2e,
-        roughness: 1,
-      });
-      const Mblack = new THREE.MeshStandardMaterial({
-        color: 0x18130f,
-        roughness: 1,
-      });
-      const Mcream = new THREE.MeshStandardMaterial({
-        color: 0xe8e2d4,
-        roughness: 1,
-      });
-      const Mwhisk = new THREE.MeshStandardMaterial({
-        color: 0x1a1a1a,
-        roughness: 1,
-      });
-      const Mskin = new THREE.MeshStandardMaterial({
-        color: 0xf0c7a0,
-        roughness: 1,
-      }); // fair
-      const MhairA = new THREE.MeshStandardMaterial({
-        color: 0x9a7442,
-        roughness: 1,
-      }); // русые
-      const MhairB = new THREE.MeshStandardMaterial({
-        color: 0xe3c065,
-        roughness: 1,
-      }); // светлые
-      const MdressA = new THREE.MeshStandardMaterial({
-        color: 0x2f6a44,
-        roughness: 1,
-      });
-      const MdressB = new THREE.MeshStandardMaterial({
-        color: 0xb03a44,
-        roughness: 1,
-      });
-      const Mbelt = new THREE.MeshStandardMaterial({
-        color: 0x1f3a28,
-        roughness: 1,
-      });
+      const Mfur = tm(tTiger);
+      const Morange = solid(0xd97e2e);
+      const Mblack = solid(0x18130f);
+      const Mcream = solid(0xe8e2d4);
+      const Mwhisk = solid(0x1a1a1a);
+      const Mskin = solid(0xf0c7a0); // fair
+      const MhairA = solid(0x9a7442); // русые
+      const MhairB = solid(0xe3c065); // светлые
+      const MdressA = solid(0x2f6a44);
+      const MdressB = solid(0xb03a44);
+      const Mbelt = solid(0x1f3a28);
       const MEW = new THREE.MeshBasicMaterial({ color: 0xf2efe6 });
       const MEia = new THREE.MeshBasicMaterial({ color: 0x4a2f18 });
       const MEib = new THREE.MeshBasicMaterial({ color: 0x3a6a9a });
       const MEp = new THREE.MeshBasicMaterial({ color: 0x0a0a0c });
-      const Mmouth = new THREE.MeshStandardMaterial({
-        color: 0x2a0d12,
-        roughness: 1,
-      });
-      const Mtongue = new THREE.MeshStandardMaterial({
-        color: 0xc86070,
-        roughness: 1,
-      });
-      const Mfang = new THREE.MeshStandardMaterial({
-        color: 0xefe8d8,
-        roughness: 0.6,
-      });
-      const Mcollar = new THREE.MeshStandardMaterial({
-        color: 0x8a1f1f,
-        roughness: 0.8,
-      });
-      const Mleash = new THREE.MeshStandardMaterial({
-        color: 0x7a2a1e,
-        roughness: 0.9,
-      });
+      const Mmouth = solid(0x2a0d12);
+      const Mtongue = solid(0xc86070);
+      const Mfang = solid(0xefe8d8, 0.6);
+      const Mcollar = solid(0x8a1f1f, 0.8);
+      const Mleash = solid(0x7a2a1e, 0.9);
       const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
       // frozen crocodile: cold desaturated hide, scute grid, clouded eye, road
       // ice
@@ -2590,29 +2429,11 @@
             g.fill();
           }
         }
-        let y = -12; // kager cross-bands over the plates
-        while (y < S) {
-          const h = tR(18, 30);
-          g.fillStyle = 'rgba(16,20,14,0.82)';
-          g.beginPath();
-          g.moveTo(-4, y);
-          for (let x = 0; x <= S; x += 32) g.lineTo(x, y + tR(-8, 8));
-          g.lineTo(S + 4, y + h);
-          for (let x = S; x >= 0; x -= 32) g.lineTo(x, y + h + tR(-8, 8));
-          g.closePath();
-          g.fill();
-          y += h + tR(34, 54);
-        }
+        bands(g, S, -12, 18, 30, 34, 54, 8, 'rgba(16,20,14,0.82)'); // kager
         return c;
       }
-      const Mcroc = new THREE.MeshStandardMaterial({
-        map: tex(crocC()),
-        roughness: 1,
-      });
-      const McrocB = new THREE.MeshStandardMaterial({
-        color: 0x9d9268,
-        roughness: 1,
-      }); // pale belly
+      const Mcroc = tm(tex(crocC()));
+      const McrocB = solid(0x9d9268); // pale belly
       const McrocEye = new THREE.MeshBasicMaterial({ color: 0xc9dcea }); // clouded: frozen stare
       const Mice = new THREE.MeshPhysicalMaterial({
         transmission: 1,
@@ -2627,10 +2448,7 @@
         envMapIntensity: 1.3,
         flatShading: true,
       });
-      const Msnow = new THREE.MeshStandardMaterial({
-        color: 0xe4ecf7,
-        roughness: 0.95,
-      });
+      const Msnow = solid(0xe4ecf7, 0.95);
       // limb cylinder between two points
       function seg(a, b, r, mat) {
         const d = new THREE.Vector3().subVectors(b, a);
@@ -2647,15 +2465,47 @@
       }
       /* Each character: built facing +z in local coords, head on a tilt-up sub-group;
    world rotation.y=-PI/2 maps local +z to -x — straight at Santa's window. */
+      /* Shocked face kit for both girls: bulging whites + iris + pupil, angled
+   brows, button nose, open gape. All coords are head-local; ex mirrors ±s. */
+      function shockFace(hd, hair, iris, c) {
+        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
+        for (const s of [-1, 1]) {
+          H(new THREE.SphereGeometry(c.wR, 10, 8), MEW, c.ex * s, c.ey, c.ez);
+          H(
+            new THREE.SphereGeometry(c.iR, 8, 6),
+            iris,
+            c.ex * s + 0.001,
+            c.ey + 0.002,
+            c.iZ,
+          );
+          H(
+            new THREE.SphereGeometry(0.008, 6, 5),
+            MEp,
+            c.ex * s + 0.002,
+            c.ey + 0.003,
+            c.pZ,
+          );
+          H(
+            new THREE.BoxGeometry(c.bW, 0.008, 0.014),
+            hair,
+            c.ex * s,
+            c.bY,
+            c.ez,
+          ).rotation.z = -0.3 * s;
+        }
+        H(new THREE.SphereGeometry(c.nR, 6, 5), Mskin, 0, c.nY, c.nZ);
+        H(
+          new THREE.SphereGeometry(c.mR, 8, 6),
+          Mmouth,
+          0,
+          c.mY,
+          c.mZ,
+        ).scale.set(c.msx, c.msy, 0.5);
+      }
       function girlOlder() {
         // 13 y.o., 1.57 m: leash in one hand, other holds her sister's
         const g = new THREE.Group();
-        const A = (geo, mat, x, y, z) => {
-          const m = new THREE.Mesh(geo, mat);
-          m.position.set(x, y, z);
-          g.add(m);
-          return m;
-        };
+        const A = (geo, mat, x, y, z) => addAt(g, geo, mat, x, y, z);
         for (const s of [-1, 1]) {
           g.add(seg(V3(0.07 * s, 0.1, 0), V3(0.07 * s, 0.5, 0), 0.05, Mskin)); // shin
           g.add(
@@ -2717,12 +2567,7 @@
         hd.position.set(0, 1.3, 0);
         hd.rotation.x = -0.35;
         g.add(hd);
-        const H = (geo, mat, x, y, z) => {
-          const m = new THREE.Mesh(geo, mat);
-          m.position.set(x, y, z);
-          hd.add(m);
-          return m;
-        };
+        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
         H(new THREE.SphereGeometry(0.105, 12, 10), Mskin, 0, 0.135, 0);
         H(
           new THREE.SphereGeometry(0.115, 12, 9, 0, 6.283, 0, 1.3),
@@ -2749,55 +2594,17 @@
           0.225,
           0.083,
         ).rotation.x = 0.3; // fringe
-        for (const s of [-1, 1]) {
-          H(
-            new THREE.SphereGeometry(0.036, 10, 8),
-            MEW,
-            0.046 * s,
-            0.15,
-            0.082,
-          ); // bulging eyes
-          H(
-            new THREE.SphereGeometry(0.017, 8, 6),
-            MEia,
-            0.047 * s,
-            0.152,
-            0.111,
-          );
-          H(
-            new THREE.SphereGeometry(0.008, 6, 5),
-            MEp,
-            0.048 * s,
-            0.153,
-            0.121,
-          );
-          H(
-            new THREE.BoxGeometry(0.05, 0.008, 0.014),
-            MhairA,
-            0.046 * s,
-            0.195,
-            0.083,
-          ).rotation.z = -0.3 * s;
-        }
-        H(new THREE.SphereGeometry(0.012, 6, 5), Mskin, 0, 0.128, 0.104); // nose
-        H(
-          new THREE.SphereGeometry(0.02, 8, 6),
-          Mmouth,
-          0,
-          0.082,
-          0.09,
-        ).scale.set(1, 1.4, 0.5);
+        shockFace(hd, MhairA, MEia, {
+          wR: 0.036, iR: 0.017, iZ: 0.111, pZ: 0.121, ex: 0.046, ey: 0.15,
+          ez: 0.082, bW: 0.05, bY: 0.195, nR: 0.012, nY: 0.128, nZ: 0.104,
+          mR: 0.02, mY: 0.082, mZ: 0.09, msx: 1, msy: 1.4,
+        });
         return g;
       }
       function girlLittle() {
         // 6 y.o., 1.10 m: one hand clasped up, one pressed to her chest
         const g = new THREE.Group();
-        const A = (geo, mat, x, y, z) => {
-          const m = new THREE.Mesh(geo, mat);
-          m.position.set(x, y, z);
-          g.add(m);
-          return m;
-        };
+        const A = (geo, mat, x, y, z) => addAt(g, geo, mat, x, y, z);
         for (const s of [-1, 1]) {
           g.add(
             seg(V3(0.055 * s, 0.09, 0), V3(0.055 * s, 0.33, 0), 0.042, Mskin),
@@ -2847,12 +2654,7 @@
         hd.position.set(0, 0.86, 0);
         hd.rotation.x = -0.38;
         g.add(hd);
-        const H = (geo, mat, x, y, z) => {
-          const m = new THREE.Mesh(geo, mat);
-          m.position.set(x, y, z);
-          hd.add(m);
-          return m;
-        };
+        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
         H(new THREE.SphereGeometry(0.1, 12, 10), Mskin, 0, 0.12, 0);
         H(
           new THREE.SphereGeometry(0.106, 12, 8, 0, 6.283, 0, 1.0),
@@ -2878,65 +2680,19 @@
               Math.cos(a) * cr,
             );
           }
-        for (const s of [-1, 1]) {
-          H(
-            new THREE.SphereGeometry(0.038, 10, 8),
-            MEW,
-            0.042 * s,
-            0.125,
-            0.075,
-          );
-          H(
-            new THREE.SphereGeometry(0.018, 8, 6),
-            MEib,
-            0.043 * s,
-            0.127,
-            0.106,
-          );
-          H(
-            new THREE.SphereGeometry(0.008, 6, 5),
-            MEp,
-            0.044 * s,
-            0.128,
-            0.117,
-          );
-          H(
-            new THREE.BoxGeometry(0.045, 0.008, 0.014),
-            MhairB,
-            0.042 * s,
-            0.178,
-            0.078,
-          ).rotation.z = -0.3 * s;
-        }
-        H(new THREE.SphereGeometry(0.011, 6, 5), Mskin, 0, 0.115, 0.098);
-        H(
-          new THREE.SphereGeometry(0.021, 8, 6),
-          Mmouth,
-          0,
-          0.055,
-          0.083,
-        ).scale.set(1.1, 1.5, 0.5);
+        shockFace(hd, MhairB, MEib, {
+          wR: 0.038, iR: 0.018, iZ: 0.106, pZ: 0.117, ex: 0.042, ey: 0.125,
+          ez: 0.075, bW: 0.045, bY: 0.178, nR: 0.011, nY: 0.115, nZ: 0.098,
+          mR: 0.021, mY: 0.055, mZ: 0.083, msx: 1.1, msy: 1.5,
+        });
         return g;
       }
       function tigerBuild() {
         // adult tiger ~2.5 m, ~1.1 m shoulder, frozen mid-stare, tail up
         const g = new THREE.Group();
-        const A = (geo, mat, x, y, z) => {
-          const m = new THREE.Mesh(geo, mat);
-          m.position.set(x, y, z);
-          g.add(m);
-          return m;
-        };
-        // ellipsoid with poles along the spine, so the stripe texture rings the
-        // body like a real cat
-        const EL = (mat, x, y, z, wd, ln, ht) => {
-          const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), mat);
-          m.rotation.x = Math.PI / 2;
-          m.scale.set(wd, ln, ht);
-          m.position.set(x, y, z);
-          g.add(m);
-          return m;
-        };
+        const A = (geo, mat, x, y, z) => addAt(g, geo, mat, x, y, z);
+        const EL = (mat, x, y, z, wd, ln, ht) =>
+          ellAt(g, elGeo, mat, x, y, z, wd, ln, ht);
         // torso: deep chest, high withers, tucked waist, powerful haunches — no
         // cylinder sausage
         A(
@@ -3011,12 +2767,7 @@
         hd.position.set(0, 1.0, 0.78);
         hd.rotation.x = -0.38;
         g.add(hd);
-        const H = (geo, mat, x, y, z) => {
-          const m = new THREE.Mesh(geo, mat);
-          m.position.set(x, y, z);
-          hd.add(m);
-          return m;
-        };
+        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
         H(
           new THREE.SphereGeometry(0.27, 12, 10),
           Morange,
@@ -3152,22 +2903,9 @@
    rotation.y=-PI/2 points the snout at the right kerb; trand-only jitter. */
       function crocBuild() {
         const g = new THREE.Group();
-        const A = (geo, mat, x, y, z) => {
-          const m = new THREE.Mesh(geo, mat);
-          m.position.set(x, y, z);
-          g.add(m);
-          return m;
-        };
-        // ellipsoid with poles on the spine, so the scute texture rings the
-        // body
-        const EL = (mat, x, y, z, wd, ln, ht) => {
-          const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), mat);
-          m.rotation.x = Math.PI / 2;
-          m.scale.set(wd, ln, ht);
-          m.position.set(x, y, z);
-          g.add(m);
-          return m;
-        };
+        const A = (geo, mat, x, y, z) => addAt(g, geo, mat, x, y, z);
+        const EL = (mat, x, y, z, wd, ln, ht) =>
+          ellAt(g, elGeo, mat, x, y, z, wd, ln, ht);
         EL(Mcroc, 0, 0.21, -0.5, 0.25, 0.36, 0.21); // rump
         EL(Mcroc, 0, 0.21, -0.05, 0.27, 0.4, 0.22); // barrel
         EL(Mcroc, 0, 0.2, 0.28, 0.25, 0.24, 0.18); // chest
@@ -3272,32 +3010,15 @@
         hd.position.set(0, 0.18, 0.62);
         hd.rotation.x = 0.02;
         g.add(hd);
-        const H = (geo, mat, x, y, z) => {
-          const m = new THREE.Mesh(geo, mat);
-          m.position.set(x, y, z);
-          hd.add(m);
-          return m;
-        };
-        H(new THREE.SphereGeometry(1, 10, 8), Mcroc, 0, 0.03, 0).scale.set(
-          0.17,
-          0.135,
-          0.19,
-        ); // skull
-        H(new THREE.SphereGeometry(1, 10, 8), Mcroc, 0, -0.035, 0.36).scale.set(
+        const H = (geo, mat, x, y, z) => addAt(hd, geo, mat, x, y, z);
+        H(sphGeo, Mcroc, 0, 0.03, 0).scale.set(0.17, 0.135, 0.19); // skull
+        H(sphGeo, Mcroc, 0, -0.035, 0.36).scale.set(
           0.1,
           0.062,
           0.24,
         ); // upper jaw
-        H(new THREE.SphereGeometry(1, 10, 8), Mmouth, 0, -0.062, 0.3).scale.set(
-          0.078,
-          0.03,
-          0.2,
-        ); // gape
-        H(new THREE.SphereGeometry(1, 10, 8), Mcroc, 0, -0.1, 0.3).scale.set(
-          0.085,
-          0.045,
-          0.21,
-        ); // lower jaw
+        H(sphGeo, Mmouth, 0, -0.062, 0.3).scale.set(0.078, 0.03, 0.2); // gape
+        H(sphGeo, Mcroc, 0, -0.1, 0.3).scale.set(0.085, 0.045, 0.21); // lower
         for (const s of [-1, 1]) {
           H(
             new THREE.SphereGeometry(0.055, 9, 7),
@@ -3493,15 +3214,7 @@
       }
       /* --- main tree: focal point at the far end of the street (Av.45C) --- */
       function present(x, z, w, h, d, col) {
-        box(
-          w,
-          h,
-          d,
-          new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 }),
-          x,
-          z,
-          0.57,
-        );
+        box(w, h, d, solid(col, 0.55), x, z, 0.57);
         box(w + 0.05, h + 0.05, 0.16, M.gift, x, z, 0.57);
         box(0.16, h + 0.05, d + 0.05, M.gift, x, z, 0.57);
       }
@@ -3601,9 +3314,9 @@
       const ornMesh = inst(new THREE.SphereGeometry(1, 8, 6), M.orn, ornM);
       ornC.forEach((c, i) => ornMesh.setColorAt(i, new THREE.Color(c)));
       ornMesh.instanceColor.needsUpdate = true;
-      inst(doorGeo, M.door, doorM);
-      inst(barGeo, M.bars, barsM);
-      inst(barGeo, M.barsTeal, barsTealM);
+      inst(winGeo, M.door, doorM);
+      inst(unitBox, M.bars, barsM);
+      inst(unitBox, M.barsTeal, barsTealM);
 
       /* merge-ish: everything added directly anyway (draw calls are fine) */
       scene.add(...solids);
@@ -3641,7 +3354,7 @@
       // point stays under the cursor.
       // Exact solve C = G - t*dir, with t from the fixed eye height, so no
       // drift and no inertia.
-      // shortcut: t clamped to 1.5..15 m, so pinning is lost right at your feet
+      // shortcut: t clamped to 1.5..25 m, so pinning is lost right at your feet
       // and at/above the horizon.
       function rayDir(x, y) {
         // unit world direction of the cursor ray
@@ -3718,11 +3431,7 @@
           p.y = e.clientY;
           const [a, b] = [...ptrs.values()];
           const d = Math.hypot(a.x - b.x, a.y - b.y);
-          if (pinchD) {
-            fov = THREE.MathUtils.clamp((fov * pinchD) / d, 25, 75);
-            camera.fov = fov;
-            camera.updateProjectionMatrix();
-          }
+          if (pinchD) setFov(THREE.MathUtils.clamp((fov * pinchD) / d, 25, 75));
           pinchD = d;
           prevMid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
           if (oldMid) {
@@ -3754,9 +3463,7 @@
         (e) => {
           e.preventDefault();
           if (auto) return;
-          fov = THREE.MathUtils.clamp(fov + e.deltaY * 0.03, 25, 75);
-          camera.fov = fov;
-          camera.updateProjectionMatrix();
+          setFov(THREE.MathUtils.clamp(fov + e.deltaY * 0.03, 25, 75));
         },
         { passive: false },
       );
@@ -3881,16 +3588,8 @@
       const thkC = document.getElementById('thkCroc'),
         thkCd = document.getElementById('thkCdots');
       const thkCds = [...thkCd.children];
-      const tour = {
-        t: 0,
-        dur: 1,
-        yaw0: 0,
-        pit0: 0,
-        fov0: 0,
-        yaw1: 0,
-        pit1: 0,
-        fov1: 0,
-      };
+      // ease state; easeTo() fills every field before aimStep() reads it
+      const tour = {};
       // aim center = middle of the girls+tiger group; the tour stops 5 m before
       // the point where it would come abeam of the girls (z ~183.3)
       const GIRL = [6.2, 1.2, 184.1],
@@ -3948,9 +3647,8 @@
           s = k * k * (3 - 2 * k); // smoothstep
         yaw = tour.yaw0 + (tour.yaw1 - tour.yaw0) * s;
         pitch = tour.pit0 + (tour.pit1 - tour.pit0) * s;
-        fov = tour.fov0 + (tour.fov1 - tour.fov0) * s;
-        camera.fov = fov;
-        camera.updateProjectionMatrix();
+        // no clamp: tour fov endpoints are hand-tuned via fitFov
+        setFov(tour.fov0 + (tour.fov1 - tour.fov0) * s);
         return k >= 1;
       }
       // apply fov to module state and camera together
@@ -4194,9 +3892,7 @@
         camera.position.set(0, 1.7, 8);
         yaw = Math.PI;
         pitch = -0.02;
-        fov = 60;
-        camera.fov = fov;
-        camera.updateProjectionMatrix();
+        setFov(60);
         si = 0;
         enterStop();
         fwClear();
