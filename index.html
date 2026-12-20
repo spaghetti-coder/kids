@@ -159,7 +159,8 @@
     <script type="importmap">
       {
         "imports": {
-          "three": "https://unpkg.com/three@0.172.0/build/three.module.js"
+          "three": "https://unpkg.com/three@0.172.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.172.0/examples/jsm/"
         }
       }
     </script>
@@ -195,6 +196,7 @@
     <div id="err"></div>
     <script type="module">
       import * as THREE from 'three';
+      import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
       /* --- utils --- */
       function mulberry32(a) {
@@ -245,8 +247,20 @@
         g.arcTo(x, y, x + w, y, r);
         g.closePath();
       }
-      const solid = (color, roughness = 1, extra = {}) =>
-        new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+      // identical args -> identical instance; fewer material buckets
+      const memo = (f) => {
+        const cache = new Map();
+        return (...a) => {
+          const k = JSON.stringify(a);
+          let v = cache.get(k);
+          if (!v) cache.set(k, (v = f(...a)));
+          return v;
+        };
+      };
+      const solid = memo(
+        (color, roughness = 1, extra = {}) =>
+          new THREE.MeshStandardMaterial({ color, roughness, ...extra }),
+      );
       const tm = (map, roughness = 1, extra = {}) =>
         new THREE.MeshStandardMaterial({ map, roughness, ...extra });
       function addAt(par, geo, mat, x, y, z) {
@@ -983,22 +997,24 @@
         door: tm(tDoor, 0.9),
         bars: solid(0x17181c, 0.45, { metalness: 0.6 }),
         barsTeal: solid(0x4db9c9, 0.6, { metalness: 0.4 }),
-        roof: (col) =>
+        roof: memo((col) =>
           tm(tRoof, 1, {
             color: col,
             side: THREE.DoubleSide,
             flatShading: true,
           }),
-        corr: (col) =>
+        ),
+        corr: memo((col) =>
           tm(tCorr, 0.75, {
             color: col,
             metalness: 0.25,
             side: THREE.DoubleSide,
             flatShading: true,
           }),
-        stone: (col = 0xffffff) => tm(tStone, 1, { color: col }),
+        ),
+        stone: memo((col = 0xffffff) => tm(tStone, 1, { color: col })),
         mosaic: tm(tMosaic, 0.9),
-        stucco: (col) => tm(tStucco, 0.95, { color: col }),
+        stucco: memo((col) => tm(tStucco, 0.95, { color: col })),
         bal: tm(tBal, 0.9),
         chev: tm(tChev, 0.9),
         mesh: tm(tMesh, 0.9, { color: 0x8fd8b4, side: THREE.DoubleSide }),
@@ -2151,6 +2167,7 @@
               const [z, s] = lampPos[li];
               pool[i].position.set(s * (HALF - 0.8), 7.3, z);
               pool[i].intensity = 115;
+              pool[i].updateMatrixWorld();
             });
           },
           reset() {
@@ -2451,6 +2468,8 @@
           step(tt) {
             for (const { hip, ph } of legs)
               hip.rotation.z = -1.57 + 0.4 * Math.sin(tt * 6.283 + ph);
+            // graph static post-merge; refresh hips subtree manually
+            g.updateMatrixWorld(true);
           },
         };
       }
@@ -3450,6 +3469,52 @@
       inst(winGeo, M.door, doorM);
       inst(unitBox, M.bars, barsM);
       inst(unitBox, M.barsTeal, barsTealM);
+
+      /* --- static merge --- */
+      // bake static meshes into per-(material, renderOrder) meshes
+      // shortcut: no z-chunking -> whole-street blob always drawn;
+      // split buckets by floor(z/110) if GPU-bound, not draw-bound
+      (() => {
+        const skip = new Set();
+        santaB.group.traverse((o) => skip.add(o));
+        scene.updateMatrixWorld(true);
+        const buckets = new Map();
+        scene.traverse((o) => {
+          // anchor hosts stay: bubbles/tour aim at their Object3D children
+          if (
+            !o.isMesh ||
+            o.isInstancedMesh ||
+            skip.has(o) ||
+            o.children.some((c) => !c.isMesh)
+          )
+            return;
+          const k = o.material.uuid + '|' + o.renderOrder;
+          const b = buckets.get(k);
+          if (b) b.push(o);
+          else buckets.set(k, [o]);
+        });
+        for (const ms of buckets.values()) {
+          if (ms.length < 2) continue;
+          // indexed + non-indexed cannot mix; toNonIndexed may return this
+          const gs = ms.map((m) => {
+            const g = m.geometry.index
+              ? m.geometry.toNonIndexed()
+              : m.geometry.clone();
+            g.applyMatrix4(m.matrixWorld);
+            return g;
+          });
+          const merged = mergeGeometries(gs, false);
+          gs.forEach((g) => g.dispose());
+          if (!merged) continue; // fallback: originals stay
+          const mesh = new THREE.Mesh(merged, ms[0].material);
+          mesh.renderOrder = ms[0].renderOrder;
+          scene.add(mesh);
+          ms.forEach((m) => m.parent.remove(m));
+        }
+        scene.updateMatrixWorld(true);
+        // static graph: renderer skips traversal; movers update themselves
+        scene.matrixWorldAutoUpdate = false;
+      })();
       /* --- garland + tree lights twinkle --- */
       const twinkle = (() => {
         const _bc = new THREE.Color();
@@ -4306,6 +4371,10 @@
         },
         get aspect() {
           return camera.aspect;
+        },
+        // dev hook: draw calls in last rendered frame
+        get calls() {
+          return renderer.info.render.calls;
         },
         moveTo(z) {
           camera.position.z = THREE.MathUtils.clamp(z, Z_MIN, Z_MAX);
