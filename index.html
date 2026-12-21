@@ -190,7 +190,7 @@
     <!-- prettier-ignore -->
     <div id="thkCdots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
     <div id="thkCroc" class="thk">
-      Задолбало! Отмёрзну&nbsp;&mdash; свалю к&nbsp;родственникам в&nbsp;Африку
+      Задолбало! Отмёрзну&nbsp;&mdash; свалю к&nbsp;бабушке в&nbsp;Африку
       🌞
     </div>
     <div id="err"></div>
@@ -238,14 +238,17 @@
         t.anisotropy = 4;
         return t;
       }
+      // centered canvas label
+      function txt(g, s, x, y, font, col) {
+        g.fillStyle = col;
+        g.font = font;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(s, x, y);
+      }
       function rr(g, x, y, w, h, r) {
         g.beginPath();
-        g.moveTo(x + r, y);
-        g.arcTo(x + w, y, x + w, y + h, r);
-        g.arcTo(x + w, y + h, x, y + h, r);
-        g.arcTo(x, y + h, x, y, r);
-        g.arcTo(x, y, x + w, y, r);
-        g.closePath();
+        g.roundRect(x, y, w, h, r);
       }
       // identical args -> identical instance; fewer material buckets
       const memo = (f) => {
@@ -263,6 +266,8 @@
       );
       const tm = (map, roughness = 1, extra = {}) =>
         new THREE.MeshStandardMaterial({ map, roughness, ...extra });
+      const basic = (map, extra = {}) =>
+        new THREE.MeshBasicMaterial({ map, transparent: true, ...extra });
       function addAt(par, geo, mat, x, y, z) {
         const m = new THREE.Mesh(geo, mat);
         m.position.set(x, y, z);
@@ -274,7 +279,6 @@
         const m = addAt(par, geo, mat, x, y, z);
         m.rotation.x = Math.PI / 2;
         m.scale.set(wd, ln, ht);
-        return m;
       }
       const elGeo = new THREE.SphereGeometry(1, 12, 10);
       // addAt/ellAt with parent bound
@@ -298,6 +302,21 @@
         }
       }
 
+      // speckle dots; colFn -> fillStyle, sw/sh px or [lo,hi] tR
+      function speckle(g, n, sw, sh, colFn) {
+        const W = g.canvas.width,
+          H = g.canvas.height;
+        for (let i = 0; i < n; i++) {
+          g.fillStyle = colFn();
+          g.fillRect(
+            trand() * W,
+            trand() * H,
+            sw.length ? tR(sw[0], sw[1]) : sw,
+            sh.length ? tR(sh[0], sh[1]) : sh,
+          );
+        }
+      }
+
       /* --- procedural textures --- */
       function asphaltC() {
         const S = 512,
@@ -305,19 +324,14 @@
           g = c.getContext('2d');
         g.fillStyle = '#191a1e';
         g.fillRect(0, 0, S, S);
-        for (let i = 0; i < 9000; i++) {
-          g.fillStyle = `rgba(255,255,255,${trand() * 0.05})`;
-          g.fillRect(trand() * S, trand() * S, 2, 2);
-        }
+        speckle(g, 9000, 2, 2, () => `rgba(255,255,255,${trand() * 0.05})`);
         for (let i = 0; i < 11; i++) {
           g.fillStyle = `rgba(${(40 + trand() * 16) | 0},${(40 + trand() * 15) | 0},${(44 + trand() * 15) | 0},0.85)`;
           rr(g, trand() * S, trand() * S, tR(60, 170), tR(50, 130), 18);
           g.fill();
         }
-        for (let i = 0; i < 350; i++) {
-          g.fillStyle = `rgba(0,0,0,${trand() * 0.12})`;
-          g.fillRect(trand() * S, trand() * S, tR(2, 8), tR(1, 3));
-        }
+        const scol = () => `rgba(0,0,0,${trand() * 0.12})`;
+        speckle(g, 350, [2, 8], [1, 3], scol);
         return c;
       }
       function concreteC(l = 150, h = 190) {
@@ -417,10 +431,8 @@
           g.fillStyle = gr;
           g.fillRect(x, 0, 16, H);
         }
-        for (let i = 0; i < 220; i++) {
-          g.fillStyle = `rgba(0,0,0,${trand() * 0.07})`;
-          g.fillRect(trand() * W, trand() * H, tR(4, 40), tR(1, 3));
-        }
+        const scol = () => `rgba(0,0,0,${trand() * 0.07})`;
+        speckle(g, 220, [4, 40], [1, 3], scol);
         return c;
       }
       function stoneC() {
@@ -475,10 +487,7 @@
             );
             g.fill();
           }
-        for (let i = 0; i < 600; i++) {
-          g.fillStyle = `rgba(120,115,105,${trand() * 0.25})`;
-          g.fillRect(trand() * S, trand() * S, 2, 2);
-        }
+        speckle(g, 600, 2, 2, () => `rgba(120,115,105,${trand() * 0.25})`);
         return c;
       }
       function skyC() {
@@ -576,10 +585,8 @@
           g = c.getContext('2d');
         g.fillStyle = '#6f675c';
         g.fillRect(0, 0, 64, 256);
-        for (let i = 0; i < 180; i++) {
-          g.fillStyle = `rgba(0,0,0,${trand() * 0.14})`;
-          g.fillRect(trand() * 64, trand() * 256, tR(2, 6), tR(1, 3));
-        }
+        const scol = () => `rgba(0,0,0,${trand() * 0.14})`;
+        speckle(g, 180, [2, 6], [1, 3], scol);
         if (flag) {
           const bands = [
             [216, 256, '#0033a0'],
@@ -686,10 +693,7 @@
           g.lineTo(i + S, S);
           g.stroke();
         }
-        for (let i = 0; i < 400; i++) {
-          g.fillStyle = `rgba(255,255,255,${trand() * 0.07})`;
-          g.fillRect(trand() * S, trand() * S, 3, 3);
-        }
+        speckle(g, 400, 3, 3, () => `rgba(255,255,255,${trand() * 0.07})`);
         return c;
       }
       function frondC() {
@@ -728,8 +732,6 @@
         g.lineWidth = 6;
         g.strokeRect(7, 7, w - 14, h - 14);
         g.fillStyle = fg;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
         let fs = Math.floor(h * 0.42);
         g.font = `bold ${fs}px Arial`;
         const mw = g.measureText(txt).width;
@@ -760,11 +762,7 @@
         g.fill();
         g.fillStyle = '#f2f2f2';
         g.fillRect(0, 168, 300, 42);
-        g.fillStyle = '#7c1020';
-        g.font = 'bold 30px Arial';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('LICORERA KALI', 150, 190);
+        txt(g, 'LICORERA KALI', 150, 190, 'bold 30px Arial', '#7c1020');
         return c;
       }
       function pereSignC() {
@@ -772,14 +770,8 @@
           g = c.getContext('2d');
         g.fillStyle = '#ece8e0';
         g.fillRect(0, 0, 640, 80);
-        g.fillStyle = '#5b564e';
-        g.font = '34px Georgia';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('CARNICERIA', 320, 24);
-        g.fillStyle = '#37332d';
-        g.font = 'bold 40px Georgia';
-        g.fillText('La Peregrina', 320, 56);
+        txt(g, 'CARNICERIA', 320, 24, '34px Georgia', '#5b564e');
+        txt(g, 'La Peregrina', 320, 56, 'bold 40px Georgia', '#37332d');
         return c;
       }
       function polloSignC() {
@@ -787,11 +779,14 @@
           g = c.getContext('2d');
         g.fillStyle = 'rgba(235,230,220,.92)';
         g.fillRect(0, 0, 560, 64);
-        g.fillStyle = '#4a443c';
-        g.font = 'bold 26px Arial';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('POLLO FRITO La Peregrina  ·  Tel 2290-2854', 280, 32);
+        txt(
+          g,
+          'POLLO FRITO La Peregrina  ·  Tel 2290-2854',
+          280,
+          32,
+          'bold 26px Arial',
+          '#4a443c',
+        );
         return c;
       }
       function pipasaC() {
@@ -802,11 +797,7 @@
         g.beginPath();
         g.arc(80, 80, 72, 0, 7);
         g.fill();
-        g.fillStyle = '#fff';
-        g.font = 'bold 34px Arial';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('PIPASA', 80, 84);
+        txt(g, 'PIPASA', 80, 84, 'bold 34px Arial', '#fff');
         return c;
       }
       function reductorC() {
@@ -832,11 +823,7 @@
         g.fillRect(40, 84, 184, 14); // hump
         g.fillStyle = '#111';
         g.fillRect(46, 262, 164, 66);
-        g.fillStyle = '#f2c200';
-        g.font = 'bold 40px Arial';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('REDUCTOR', 128, 296);
+        txt(g, 'REDUCTOR', 128, 296, 'bold 40px Arial', '#f2c200');
         return c;
       }
       function gateDiagC() {
@@ -865,11 +852,7 @@
         gr.addColorStop(1, '#2f8fd0');
         g.fillStyle = gr;
         g.fillRect(0, 0, 360, 80);
-        g.fillStyle = '#fff';
-        g.font = 'bold 30px Arial';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('SERVIMAS · repuestos', 180, 40);
+        txt(g, 'SERVIMAS · repuestos', 180, 40, 'bold 30px Arial', '#fff');
         return c;
       }
       function navBannerC() {
@@ -884,11 +867,7 @@
         g.strokeStyle = '#f2c230';
         g.lineWidth = 5;
         g.strokeRect(6, 6, 408, 88);
-        g.fillStyle = '#ffe9b0';
-        g.font = 'bold 40px Georgia';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('FELIZ NAVIDAD', 210, 52);
+        txt(g, 'FELIZ NAVIDAD', 210, 52, 'bold 40px Georgia', '#ffe9b0');
         return c;
       }
       function starC() {
@@ -984,10 +963,7 @@
         curb: tm(tex(concreteC(185, 215), 1, 1)),
         ground: tm(tex(concreteC(70, 95), 18, 30)),
         hump: solid(0x3c3d43),
-        hcap: new THREE.MeshBasicMaterial({
-          map: tex(hcapC()),
-          transparent: true,
-        }),
+        hcap: basic(tex(hcapC())),
         win: tm(tWin, 0.35, { metalness: 0.1 }),
         winLit: tm(tWin, 0.4, {
           emissiveMap: tWinLit,
@@ -1031,17 +1007,13 @@
         poleB: tm(tex(poleC(true), 1, 1), 0.9),
         wire: new THREE.MeshBasicMaterial({ color: 0x0a0a0c }),
         lamp: new THREE.MeshBasicMaterial({ color: 0xffe0b0 }),
-        decal: new THREE.MeshBasicMaterial({
-          map: tex(decalC()),
+        decal: basic(tex(decalC()), {
           blending: THREE.AdditiveBlending,
-          transparent: true,
           opacity: 0.62,
           depthWrite: false,
         }),
         pine: tm(tStucco2, 1, { color: 0x1c3f1c }),
-        star: new THREE.MeshBasicMaterial({
-          map: tex(starC()),
-          transparent: true,
+        star: basic(tex(starC()), {
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           side: THREE.DoubleSide,
@@ -1060,11 +1032,26 @@
 
       /* --- geometry helpers --- */
       const dummy = new THREE.Object3D();
+      /* push an instance matrix, no rotation, uniform scale */
+      function putI(arr, x, y, z, s = 1) {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        arr.push(dummy.matrix.clone());
+      }
+      /* ground quad, face up */
+      function flatQuad(geo, mat, x, y, z, ro = 0) {
+        const p = new THREE.Mesh(geo, mat);
+        p.rotation.x = -Math.PI / 2;
+        p.position.set(x, y, z);
+        p.renderOrder = ro;
+        addM(p);
+      }
       // shared unit box, scaled per box() mesh
       const unitBox = new THREE.BoxGeometry(1, 1, 1);
       function addM(m) {
         scene.add(m);
-        return m;
       }
       function box(w, h, d, mat, x, z, base = 0) {
         const m = new THREE.Mesh(unitBox, mat);
@@ -1104,7 +1091,6 @@
         const m = new THREE.Mesh(boxUV(w, h, d, 4), mat);
         m.position.set(x, y, z);
         addM(m);
-        return m;
       }
       // raw vert/uv arrays -> mesh at x,y,z
       function rawMesh(v, uv, mat, x, y, z) {
@@ -1115,7 +1101,6 @@
         const m = new THREE.Mesh(g, mat);
         m.position.set(x, y, z);
         addM(m);
-        return m;
       }
       // bldg box facing street, dep inward
       function bldg(wlot, h, dep, mat, side, za, zb) {
@@ -1216,7 +1201,6 @@
         m.position.y = y;
         m.renderOrder = 1;
         addM(m);
-        return m;
       }
 
       // window + door collectors
@@ -1258,7 +1242,6 @@
         p.rotation.y = (-side * Math.PI) / 2;
         p.position.set(x, y, z);
         addM(p);
-        return p;
       }
       function sign(f, w, h, x, y, z, side) {
         return plane(
@@ -1333,17 +1316,11 @@
         [230, 320],
         [345, 440],
       ]) {
-        const p = new THREE.Mesh(new THREE.PlaneGeometry(0.14, b - a), yline);
-        p.rotation.x = -Math.PI / 2;
-        p.position.set(0.3, 0.015, (a + b) / 2);
-        addM(p);
+        flatQuad(new THREE.PlaneGeometry(0.14, b - a), yline, 0.3, 0.015, (a + b) / 2);
       }
       // speed humps + REDUCTOR signs
       const tRed = tex(reductorC(), 1, 1);
-      const mRed = new THREE.MeshBasicMaterial({
-        map: tRed,
-        transparent: true,
-      });
+      const mRed = basic(tRed);
       const redGeo = new THREE.PlaneGeometry(0.9, 1.35);
       for (const [z, s] of [
         [58, -1],
@@ -1366,31 +1343,30 @@
         [346, -1],
         [404, 1],
       ]) {
-        const p = new THREE.Mesh(hcapGeo, M.hcap);
-        p.rotation.x = -Math.PI / 2;
-        p.position.set(s * (HALF + 1.9), 0.155, z);
-        addM(p);
+        flatQuad(hcapGeo, M.hcap, s * (HALF + 1.9), 0.155, z);
       }
       // cross paving hints at avenue ends
       const crossT = M.asphalt.map.clone();
       crossT.repeat.set(6, 3);
       const crossMat = tm(crossT);
       for (const z of [0, 115, 215, 330, 450]) {
-        const p = new THREE.Mesh(new THREE.PlaneGeometry(64, 14), crossMat);
-        p.rotation.x = -Math.PI / 2;
-        p.position.set(0, 0.008, z);
-        addM(p);
+        flatQuad(new THREE.PlaneGeometry(64, 14), crossMat, 0, 0.008, z);
       }
 
       /* --- buildings --- */
-      function house1(za, zb, side, o = {}, rnd) {
+      /* lot box from per-type ranges; also places the massing */
+      function lotBox(za, zb, side, o, rnd, depR, hR, cols, mat) {
         const w = zb - za,
-          dep = o.dep ?? R(rnd, 12, 15.5),
-          h = o.h ?? R(rnd, 2.7, 3.3),
-          col =
-            o.col ??
-            pick(rnd, [0xbfae8e, 0xa9b2a4, 0xcbb7a0, 0x9fb0bd, 0xb99f9f]);
-        bldg(w, h, dep, M.stucco(col), side, za, zb);
+          dep = o.dep ?? R(rnd, ...depR),
+          h = o.h ?? R(rnd, ...hR),
+          col = o.col ?? pick(rnd, cols);
+        bldg(w, h, dep, mat(col), side, za, zb);
+        return { w, dep, h, col };
+      }
+      function house1(za, zb, side, o = {}, rnd) {
+        const { w, dep, h, col } = lotBox(za, zb, side, o, rnd, [12, 15.5], [
+          2.7, 3.3,
+        ], [0xbfae8e, 0xa9b2a4, 0xcbb7a0, 0x9fb0bd, 0xb99f9f], M.stucco);
         if (o.roof !== false)
           gableRoof(
             dep,
@@ -1415,13 +1391,9 @@
         }
       }
       function house2(za, zb, side, o = {}, rnd) {
-        const w = zb - za,
-          dep = o.dep ?? R(rnd, 10, 13),
-          h = o.h ?? R(rnd, 5.8, 6.6),
-          col =
-            o.col ??
-            pick(rnd, [0xcdbfa2, 0xb9c3b2, 0xd2b4b4, 0xa9bccb, 0xc4b28f]);
-        bldg(w, h, dep, M.stucco(col), side, za, zb);
+        const { w, dep, h, col } = lotBox(za, zb, side, o, rnd, [10, 13], [
+          5.8, 6.6,
+        ], [0xcdbfa2, 0xb9c3b2, 0xd2b4b4, 0xa9bccb, 0xc4b28f], M.stucco);
         if (o.roof !== false)
           hipRoof(
             dep + 0.4,
@@ -1441,11 +1413,9 @@
           wall(za, zb, side, { h: 1.9, mat: M.stucco(o.wallCol ?? 0x99948c) });
       }
       function shophouse(za, zb, side, o = {}, rnd) {
-        const w = zb - za,
-          dep = o.dep ?? R(rnd, 11, 14),
-          h = o.h ?? R(rnd, 6.2, 7.2),
-          col = o.col ?? pick(rnd, [0xc9b48e, 0xb0a496, 0xd8c9b2, 0x9db1a9]);
-        bldg(w, h, dep, M.stucco(col), side, za, zb);
+        const { w, dep, h, col } = lotBox(za, zb, side, o, rnd, [11, 14], [
+          6.2, 7.2,
+        ], [0xc9b48e, 0xb0a496, 0xd8c9b2, 0x9db1a9], M.stucco);
         cap(dep, w, 0.5, 0.5, M.stucco(0x77726a), side, (za + zb) / 2, h - 0.2);
         awning(
           1.7,
@@ -1462,11 +1432,9 @@
         win(h - 1.4, zb - w * 0.25, 1.1, 1.3, side, rnd, 0.1);
       }
       function hall(za, zb, side, o = {}, rnd) {
-        const w = zb - za,
-          dep = o.dep ?? R(rnd, 10, 14),
-          h = o.h ?? R(rnd, 4.2, 5.8),
-          col = o.col ?? pick(rnd, [0x8a4f38, 0x6e7a7f, 0x9a6a4a, 0x5f6a70]);
-        bldg(w, h, dep, M.corr(col), side, za, zb);
+        const { w, dep, h, col } = lotBox(za, zb, side, o, rnd, [10, 14], [
+          4.2, 5.8,
+        ], [0x8a4f38, 0x6e7a7f, 0x9a6a4a, 0x5f6a70], M.corr);
         gableRoof(
           dep + 0.4,
           w + 0.4,
@@ -2106,11 +2074,7 @@
           addM(tr);
         }
         lampPos.push([z, side]);
-        const d = new THREE.Mesh(decalGeo, M.decal);
-        d.rotation.x = -Math.PI / 2;
-        d.position.set(side * (HALF - 1), 0.06, z);
-        d.renderOrder = 3;
-        addM(d);
+        flatQuad(decalGeo, M.decal, side * (HALF - 1), 0.06, z, 3);
       }
       // wires along each side + cross spans
       function wireRun(pts) {
@@ -2336,10 +2300,7 @@
       ])
         poinsettia(z, s, 9.3);
       // placed clear of signs/awnings
-      const mNav = new THREE.MeshBasicMaterial({
-        map: tex(navBannerC()),
-        transparent: true,
-      });
+      const mNav = basic(tex(navBannerC()));
       plane(3.4, 0.8, mNav, -10.75, 3.9, 11.5, -1);
       plane(3.4, 0.8, mNav, 10.75, 3.2, 378, 1);
       plane(3.4, 0.8, mNav, -10.75, 6.4, 181, -1);
@@ -2363,7 +2324,6 @@
                 z1: pose.z + r,
               });
             addM(g);
-            return g;
           },
           anchorAt(name, key, obj) {
             (reg[name] ??= { anchors: {} }).anchors[key] = obj;
@@ -2483,10 +2443,9 @@
           g = c.getContext('2d');
         g.fillStyle = '#d97e2e';
         g.fillRect(0, 0, S, S);
-        for (let i = 0; i < 500; i++) {
-          g.fillStyle = `rgba(${(180 + trand() * 45) | 0},${(95 + trand() * 45) | 0},40,${trand() * 0.1})`;
-          g.fillRect(trand() * S, trand() * S, tR(3, 10), tR(2, 5));
-        }
+        const scol = () =>
+          `rgba(${(180 + trand() * 45) | 0},${(95 + trand() * 45) | 0},40,${trand() * 0.1})`;
+        speckle(g, 500, [3, 10], [2, 5], scol);
         bands(g, S, -10, 9, 17, 20, 34, 7, '#18130f'); // wavy body-axis rings
         return c;
       }
@@ -2519,10 +2478,9 @@
           g = c.getContext('2d');
         g.fillStyle = '#46523c';
         g.fillRect(0, 0, S, S);
-        for (let i = 0; i < 500; i++) {
-          g.fillStyle = `rgba(${(58 + trand() * 42) | 0},${(70 + trand() * 42) | 0},${(50 + trand() * 32) | 0},${trand() * 0.12})`;
-          g.fillRect(trand() * S, trand() * S, tR(3, 10), tR(2, 5));
-        }
+        const scol = () =>
+          `rgba(${(58 + trand() * 42) | 0},${(70 + trand() * 42) | 0},${(50 + trand() * 32) | 0},${trand() * 0.12})`;
+        speckle(g, 500, [3, 10], [2, 5], scol);
         const RW = 25,
           RH = 17; // scute row pitch, px
         for (let ry = -RH, row = 0; ry < S; ry += RH, row++) {
@@ -2644,177 +2602,156 @@
           c.mZ,
         ).scale.set(c.msx, c.msy, 0.5);
       }
-      function girlOlder() {
-        // 13 y.o., 1.57 m: leash + holds sister's hand
+      /* shared doll skeleton: parts -> arms -> head group -> face */
+      function girlShell(o) {
         const g = new THREE.Group();
         const A = at(g);
-        dollLegs(g, {
+        dollLegs(g, o.legs);
+        for (const [geo, mat, x, y, z, rot] of o.parts) {
+          const m = A(geo, mat, x, y, z);
+          if (rot) m.rotation.x = rot;
+        }
+        for (const a of o.arms) dollArm(g, ...a);
+        const hd = new THREE.Group();
+        hd.position.set(0, o.headY, 0);
+        hd.rotation.x = o.headRot;
+        g.add(hd);
+        const H = at(hd);
+        H(o.skinGeo, Mskin, 0, o.skinY, 0);
+        H(o.capGeo, o.hairMat, 0, o.skinY, 0);
+        o.hair(H);
+        shockFace(hd, o.hairMat, o.iris, o.face);
+        const head = new THREE.Object3D();
+        head.position.set(0, o.anchorY, 0);
+        hd.add(head);
+        const anchors = { head };
+        if (o.hand) {
+          const hand = new THREE.Object3D();
+          hand.position.set(...o.hand);
+          g.add(hand);
+          anchors.hand = hand;
+        }
+        return { group: g, anchors };
+      }
+      function girlOlder() {
+        // 13 y.o., 1.57 m: leash + holds sister's hand
+        const legs = {
           x: 0.07, s0: 0.1, s1: 0.5, sr: 0.05, t0: 0.48, t1: 0.82,
           tr: 0.065, cr: 0.056, ch: 0.09, cy: 0.15, br: 0.085, by: 0.05,
           bz: 0.035, bsz: 1.5,
-        });
-        A(
-          new THREE.CylinderGeometry(0.14, 0.27, 0.46, 12),
-          MdressA,
-          0,
-          0.855,
-          0,
-        ); // skirt
-        A(
-          new THREE.CylinderGeometry(0.13, 0.115, 0.3, 12),
-          MdressA,
-          0,
-          1.15,
-          0,
-        ); // bodice
-        A(
-          new THREE.CylinderGeometry(0.138, 0.138, 0.05, 12),
-          Mbelt,
-          0,
-          1.055,
-          0,
-        ); // belt
-        A(
-          new THREE.TorusGeometry(0.065, 0.02, 6, 12),
-          cuffMat,
-          0,
-          1.295,
-          0,
-        ).rotation.x = Math.PI / 2;
-        // neck
-        A(new THREE.CylinderGeometry(0.042, 0.05, 0.1, 8), Mskin, 0, 1.33, 0);
-        // sleeves
-        A(new THREE.SphereGeometry(0.062, 8, 6), MdressA, -0.145, 1.27, 0);
-        A(new THREE.SphereGeometry(0.062, 8, 6), MdressA, 0.145, 1.27, 0);
-        // leash arm / sister arm
-        dollArm(
-          g,
-          [-0.145, 1.27, 0], [-0.2, 1.12, 0.14], [-0.26, 0.97, 0.3],
-          [-0.265, 0.955, 0.315], 0.042, 0.036, 0.05,
-        );
-        dollArm(
-          g,
-          [0.145, 1.27, 0], [0.24, 1.1, -0.01], [0.335, 0.955, 0],
-          [0.345, 0.945, 0.005], 0.042, 0.036, 0.05,
-        );
-        const hd = new THREE.Group();
-        hd.position.set(0, 1.3, 0);
-        hd.rotation.x = -0.35;
-        g.add(hd);
-        const H = at(hd);
-        H(new THREE.SphereGeometry(0.105, 12, 10), Mskin, 0, 0.135, 0);
-        H(
-          new THREE.SphereGeometry(0.115, 12, 9, 0, 6.283, 0, 1.3),
-          MhairA,
-          0,
-          0.135,
-          0,
-        );
-        // straight hair down back, ends above belt (y ~1.10)
-        H(
-          new THREE.SphereGeometry(0.1, 10, 8),
-          MhairA,
-          0,
-          0.015,
-          -0.085,
-        ).scale.set(0.95, 2.15, 0.38);
-        for (const x of [-0.055, 0, 0.055])
-          H(new THREE.BoxGeometry(0.014, 0.4, 0.012), MhairA, x, 0.03, -0.128);
-        H(
-          new THREE.BoxGeometry(0.13, 0.05, 0.03),
-          MhairA,
-          0,
-          0.225,
-          0.083,
-        ).rotation.x = 0.3; // fringe
-        shockFace(hd, MhairA, MEia, {
+        };
+        const face = {
           wR: 0.036, iR: 0.017, iZ: 0.111, pZ: 0.121, ex: 0.046, ey: 0.15,
           ez: 0.082, bW: 0.05, bY: 0.195, nR: 0.012, nY: 0.128, nZ: 0.104,
           mR: 0.02, mY: 0.082, mZ: 0.09, msx: 1, msy: 1.4,
+        };
+        const P = Math.PI / 2;
+        return girlShell({
+          legs,
+          // skirt, bodice, belt, cuff, neck, sleeves
+          parts: [
+            [new THREE.CylinderGeometry(0.14, 0.27, 0.46, 12), MdressA, 0, 0.855, 0],
+            [new THREE.CylinderGeometry(0.13, 0.115, 0.3, 12), MdressA, 0, 1.15, 0],
+            [new THREE.CylinderGeometry(0.138, 0.138, 0.05, 12), Mbelt, 0, 1.055, 0],
+            [new THREE.TorusGeometry(0.065, 0.02, 6, 12), cuffMat, 0, 1.295, 0, P],
+            [new THREE.CylinderGeometry(0.042, 0.05, 0.1, 8), Mskin, 0, 1.33, 0],
+            [new THREE.SphereGeometry(0.062, 8, 6), MdressA, -0.145, 1.27, 0],
+            [new THREE.SphereGeometry(0.062, 8, 6), MdressA, 0.145, 1.27, 0],
+          ],
+          arms: [
+            [[-0.145, 1.27, 0], [-0.2, 1.12, 0.14], [-0.26, 0.97, 0.3],
+              [-0.265, 0.955, 0.315], 0.042, 0.036, 0.05],
+            [[0.145, 1.27, 0], [0.24, 1.1, -0.01], [0.335, 0.955, 0],
+              [0.345, 0.945, 0.005], 0.042, 0.036, 0.05],
+          ],
+          headY: 1.3,
+          headRot: -0.35,
+          skinGeo: new THREE.SphereGeometry(0.105, 12, 10),
+          skinY: 0.135,
+          capGeo: new THREE.SphereGeometry(0.115, 12, 9, 0, 6.283, 0, 1.3),
+          hairMat: MhairA,
+          iris: MEia,
+          hair: (H) => {
+            // straight hair down back, ends above belt (y ~1.10)
+            H(
+              new THREE.SphereGeometry(0.1, 10, 8),
+              MhairA,
+              0,
+              0.015,
+              -0.085,
+            ).scale.set(0.95, 2.15, 0.38);
+            for (const x of [-0.055, 0, 0.055])
+              H(new THREE.BoxGeometry(0.014, 0.4, 0.012), MhairA, x, 0.03, -0.128);
+            H(
+              new THREE.BoxGeometry(0.13, 0.05, 0.03),
+              MhairA,
+              0,
+              0.225,
+              0.083,
+            ).rotation.x = 0.3; // fringe
+          },
+          face,
+          anchorY: 0.32,
+          hand: [-0.265, 0.955, 0.315],
         });
-        const head = new THREE.Object3D();
-        head.position.set(0, 0.32, 0);
-        hd.add(head);
-        const hand = new THREE.Object3D();
-        hand.position.set(-0.265, 0.955, 0.315);
-        g.add(hand);
-        return { group: g, anchors: { head, hand } };
       }
       function girlLittle() {
         // 6 y.o., 1.10 m: one hand up, one to chest
-        const g = new THREE.Group();
-        const A = at(g);
-        dollLegs(g, {
+        const legs = {
           x: 0.055, s0: 0.09, s1: 0.33, sr: 0.042, t0: 0.31, t1: 0.53,
           tr: 0.055, cr: 0.048, ch: 0.08, cy: 0.135, br: 0.075, by: 0.045,
           bz: 0.03, bsz: 1.4,
-        });
-        A(
-          new THREE.CylinderGeometry(0.095, 0.2, 0.44, 12),
-          MdressB,
-          0,
-          0.63,
-          0,
-        ); // dress
-        A(
-          new THREE.TorusGeometry(0.19, 0.028, 6, 14),
-          cuffMat,
-          0,
-          0.425,
-          0,
-        ).rotation.x = Math.PI / 2;
-        A(new THREE.CylinderGeometry(0.04, 0.046, 0.08, 8), Mskin, 0, 0.87, 0);
-        A(new THREE.SphereGeometry(0.05, 8, 6), MdressB, -0.105, 0.82, 0);
-        A(new THREE.SphereGeometry(0.05, 8, 6), MdressB, 0.105, 0.82, 0);
-        // arm up to sister / arm to chest
-        dollArm(
-          g,
-          [-0.105, 0.82, 0], [-0.21, 0.88, 0.01], [-0.3, 0.97, 0],
-          [-0.31, 0.985, 0], 0.035, 0.03, 0.045,
-        );
-        dollArm(
-          g,
-          [0.105, 0.82, 0], [0.16, 0.68, 0.05], [0.07, 0.73, 0.13],
-          [0.06, 0.74, 0.145], 0.035, 0.03, 0.045,
-        );
-        const hd = new THREE.Group();
-        hd.position.set(0, 0.86, 0);
-        hd.rotation.x = -0.38;
-        g.add(hd);
-        const H = at(hd);
-        H(new THREE.SphereGeometry(0.1, 12, 10), Mskin, 0, 0.12, 0);
-        H(
-          new THREE.SphereGeometry(0.106, 12, 8, 0, 6.283, 0, 1.0),
-          MhairB,
-          0,
-          0.12,
-          0,
-        ); // crown cap only
-        // tight curls back/sides; front cone open = clear face
-        for (const [cy, cr, n, gap] of [
-          [0.175, 0.082, 6, 1.05],
-          [0.075, 0.112, 8, 1.15],
-          [-0.01, 0.118, 7, 1.0],
-        ])
-          for (let i = 0; i < n; i++) {
-            const a = gap + ((i + 0.5) / n) * (6.283 - 2 * gap);
-            H(
-              new THREE.SphereGeometry(0.045 + trand() * 0.014, 8, 6),
-              MhairB,
-              Math.sin(a) * cr,
-              cy,
-              Math.cos(a) * cr,
-            );
-          }
-        shockFace(hd, MhairB, MEib, {
+        };
+        const face = {
           wR: 0.038, iR: 0.018, iZ: 0.106, pZ: 0.117, ex: 0.042, ey: 0.125,
           ez: 0.075, bW: 0.045, bY: 0.178, nR: 0.011, nY: 0.115, nZ: 0.098,
           mR: 0.021, mY: 0.055, mZ: 0.083, msx: 1.1, msy: 1.5,
+        };
+        return girlShell({
+          legs,
+          // dress, hem cuff, neck, sleeves
+          parts: [
+            [new THREE.CylinderGeometry(0.095, 0.2, 0.44, 12), MdressB, 0, 0.63, 0],
+            [new THREE.TorusGeometry(0.19, 0.028, 6, 14), cuffMat, 0, 0.425, 0, Math.PI / 2],
+            [new THREE.CylinderGeometry(0.04, 0.046, 0.08, 8), Mskin, 0, 0.87, 0],
+            [new THREE.SphereGeometry(0.05, 8, 6), MdressB, -0.105, 0.82, 0],
+            [new THREE.SphereGeometry(0.05, 8, 6), MdressB, 0.105, 0.82, 0],
+          ],
+          arms: [
+            [[-0.105, 0.82, 0], [-0.21, 0.88, 0.01], [-0.3, 0.97, 0],
+              [-0.31, 0.985, 0], 0.035, 0.03, 0.045],
+            [[0.105, 0.82, 0], [0.16, 0.68, 0.05], [0.07, 0.73, 0.13],
+              [0.06, 0.74, 0.145], 0.035, 0.03, 0.045],
+          ],
+          headY: 0.86,
+          headRot: -0.38,
+          skinGeo: new THREE.SphereGeometry(0.1, 12, 10),
+          skinY: 0.12,
+          // crown cap only
+          capGeo: new THREE.SphereGeometry(0.106, 12, 8, 0, 6.283, 0, 1.0),
+          hairMat: MhairB,
+          iris: MEib,
+          hair: (H) => {
+            // tight curls back/sides; front cone open = clear face
+            for (const [cy, cr, n, gap] of [
+              [0.175, 0.082, 6, 1.05],
+              [0.075, 0.112, 8, 1.15],
+              [-0.01, 0.118, 7, 1.0],
+            ])
+              for (let i = 0; i < n; i++) {
+                const a = gap + ((i + 0.5) / n) * (6.283 - 2 * gap);
+                H(
+                  new THREE.SphereGeometry(0.045 + trand() * 0.014, 8, 6),
+                  MhairB,
+                  Math.sin(a) * cr,
+                  cy,
+                  Math.cos(a) * cr,
+                );
+              }
+          },
+          face,
+          anchorY: 0.29,
         });
-        const head = new THREE.Object3D();
-        head.position.set(0, 0.29, 0);
-        hd.add(head);
-        return { group: g, anchors: { head } };
       }
       function tigerBuild() {
         // adult tiger ~2.5 m, shoulder ~1.1 m, mid-stare
@@ -3084,14 +3021,10 @@
             0.035,
             0.68,
           ).scale.set(0.95, 0.45, 1.35);
+          const clawA = new THREE.ConeGeometry(0.011, 0.042, 5);
           for (let k = -1; k <= 1; k++)
-            A(
-              new THREE.ConeGeometry(0.011, 0.042, 5),
-              Mfang,
-              s * 0.47 + k * 0.028,
-              0.03,
-              0.78,
-            ).rotation.x = Math.PI / 2;
+            A(clawA, Mfang, s * 0.47 + k * 0.028, 0.03, 0.78).rotation.x =
+              Math.PI / 2;
           g.add(
             seg(
               V3(s * 0.19, 0.22, -0.58),
@@ -3115,14 +3048,10 @@
             0.035,
             -0.94,
           ).scale.set(1, 0.45, 1.4);
+          const clawB = new THREE.ConeGeometry(0.012, 0.045, 5);
           for (let k = -1; k <= 1; k++)
-            A(
-              new THREE.ConeGeometry(0.012, 0.045, 5),
-              Mfang,
-              s * 0.46 + k * 0.03,
-              0.03,
-              -1.04,
-            ).rotation.x = -Math.PI / 2;
+            A(clawB, Mfang, s * 0.46 + k * 0.03, 0.03, -1.04).rotation.x =
+              -Math.PI / 2;
         }
         // tail mid-flick: tapered seg chain + keel ridge
         const tp = new THREE.QuadraticBezierCurve3(
@@ -3185,22 +3114,13 @@
             0.03,
             0.55,
           ); // nostrils
+          const toothU = new THREE.ConeGeometry(0.014, 0.05, 6);
           for (let i = 0; i < 5; i++)
-            H(
-              new THREE.ConeGeometry(0.014, 0.05, 6),
-              Mfang,
-              s * 0.085,
-              -0.075,
-              0.16 + i * 0.08,
-            ).rotation.x = Math.PI; // upper row
+            H(toothU, Mfang, s * 0.085, -0.075, 0.16 + i * 0.08).rotation.x =
+              Math.PI; // upper row
+          const toothL = new THREE.ConeGeometry(0.011, 0.04, 6);
           for (let i = 0; i < 4; i++)
-            H(
-              new THREE.ConeGeometry(0.011, 0.04, 6),
-              Mfang,
-              s * 0.072,
-              -0.072,
-              0.18 + i * 0.08,
-            );
+            H(toothL, Mfang, s * 0.072, -0.072, 0.18 + i * 0.08);
         }
         const skull = new THREE.Object3D();
         skull.position.set(0, 0.165, 0.315);
@@ -3285,6 +3205,14 @@
         };
         const fine = shell(1),
           coarse = shell(0);
+        // mesh from [x,y,z,sx,sy,sz,ry] transform tuple
+        const chunk = (g, mat, [x, y, z, sx, sy, sz, ry]) => {
+          const m = new THREE.Mesh(g, mat);
+          m.scale.set(sx, sy, sz);
+          m.position.set(x, y, z);
+          m.rotation.y = ry;
+          crocGroup.add(m);
+        };
         // base + humps + shards
         const ice = [
           [fine, 0, 0.22, 0, 0.84, 0.42, 1.95, 0.15],
@@ -3304,26 +3232,15 @@
           m.rotation.set(0, ry, rz);
           crocGroup.add(m);
         }
-        for (const [g, x, y, z, sx, sy, sz, ry] of ice) {
-          const m = new THREE.Mesh(g, Mice);
-          m.scale.set(sx, sy, sz);
-          m.position.set(x, y, z);
-          m.rotation.y = ry;
-          crocGroup.add(m);
-        }
+        for (const [g, ...t] of ice) chunk(g, Mice, t);
         // snow on high faces; half sunk => crown only
-        for (const [x, y, z, sx, sy, sz, ry] of [
+        for (const t of [
           [0.2, 0.72, 0.5, 0.34, 0.2, 0.5, 0.7],
           [-0.18, 0.66, -0.95, 0.3, 0.18, 0.46, -0.5],
           [0.3, 0.62, -0.15, 0.26, 0.16, 0.4, 2.2],
           [-0.5, 0.6, 0.45, 0.26, 0.15, 0.4, 1.3],
-        ]) {
-          const m = new THREE.Mesh(coarse, Msnow);
-          m.scale.set(sx, sy, sz);
-          m.position.set(x, y, z);
-          m.rotation.y = ry;
-          crocGroup.add(m);
-        }
+        ])
+          chunk(coarse, Msnow, t);
       }
       // farolitos wall-to-wall; trand-only => layout unchanged
       const bulbXf = [],
@@ -3349,11 +3266,7 @@
         );
         for (let i = 1; i < 20; i++) {
           const p = curve.getPoint(i / 20);
-          dummy.position.set(p.x, p.y - 0.14, z);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          bulbMat.push(dummy.matrix.clone());
+          putI(bulbMat, p.x, p.y - 0.14, z);
           bulbXf.push({
             ph: trand() * 6.283,
             f: 0.8 + trand() * 1.4,
@@ -3407,11 +3320,7 @@
           const y = y0 + 0.3 + t * (top - y0 - 0.8),
             r = env(y) + 0.08,
             a = t * Math.PI * 2 * 10;
-          dummy.position.set(Math.cos(a) * r, y, z + Math.sin(a) * r);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(1.6, 1.6, 1.6);
-          dummy.updateMatrix();
-          treeBulbM.push(dummy.matrix.clone());
+          putI(treeBulbM, Math.cos(a) * r, y, z + Math.sin(a) * r, 1.6);
           treeXf.push({
             ph: trand() * 6.283,
             f: 0.8 + trand() * 1.4,
@@ -3422,12 +3331,8 @@
           const y = y0 + 0.5 + trand() * (top - y0 - 1.3),
             a = trand() * 6.283,
             r = env(y) * 0.88;
-          dummy.position.set(Math.cos(a) * r, y, z + Math.sin(a) * r);
-          dummy.rotation.set(0, 0, 0);
           const s = 0.09 + trand() * 0.07;
-          dummy.scale.set(s, s, s);
-          dummy.updateMatrix();
-          ornM.push(dummy.matrix.clone());
+          putI(ornM, Math.cos(a) * r, y, z + Math.sin(a) * r, s);
           ornC.push([0xc8161d, 0xc9a227, 0xe8e4da][Math.floor(trand() * 3)]);
         }
         for (const ry of [0, Math.PI / 2]) {
@@ -3575,14 +3480,10 @@
         const f = focal();
         const sx = (x - canvas.clientWidth / 2) / f,
           sy = (y - canvas.clientHeight / 2) / f;
-        // Rx(pitch)*(sx,-sy,-1), then Ry(yaw)
-        const z = -sy * Math.sin(pitch) - Math.cos(pitch);
-        const v = new THREE.Vector3(
-          Math.cos(yaw) * sx + Math.sin(yaw) * z,
-          -sy * Math.cos(pitch) + Math.sin(pitch),
-          -Math.sin(yaw) * sx + Math.cos(yaw) * z,
-        );
-        return v.normalize();
+        // Ry(yaw)·Rx(pitch)·(sx,-sy,-1), same as camera's YXZ pose
+        return new THREE.Vector3(sx, -sy, -1)
+          .applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'))
+          .normalize();
       }
       function grabDist(d) {
         // metres to ground, bounded => horizon can't teleport
@@ -3727,9 +3628,7 @@
             cols = new Float32Array(n * 3);
           const _c = new THREE.Color();
           for (let i = 0; i < n; i++) {
-            pos[i * 3] = bx;
-            pos[i * 3 + 1] = by;
-            pos[i * 3 + 2] = bz;
+            pos.set([bx, by, bz], i * 3);
             const a = trand() * 6.283,
               u = trand() * 2 - 1,
               r = Math.sqrt(1 - u * u),
@@ -3742,9 +3641,7 @@
               ),
             );
             _c.setHSL(FW_HUES[Math.floor(trand() * FW_HUES.length)], 1, 0.55);
-            cols[i * 3] = _c.r;
-            cols[i * 3 + 1] = _c.g;
-            cols[i * 3 + 2] = _c.b;
+            cols.set([_c.r, _c.g, _c.b], i * 3);
           }
           const geo = new THREE.BufferGeometry();
           geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -3999,9 +3896,8 @@
           tour.yaw0 = yaw;
           tour.pit0 = pitch;
           tour.fov0 = fov;
-          let d = y1 - yaw;
-          d =
-            ((((d + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) -
+          const d =
+            THREE.MathUtils.euclideanModulo(y1 - yaw + Math.PI, Math.PI * 2) -
             Math.PI;
           tour.yaw1 = yaw + d;
           tour.pit1 = p1;
@@ -4224,11 +4120,9 @@
         return { pts, pos, spd, ph, N };
       })();
       let snowT = 0;
-      // wrap v into [c-B/2, c+B/2); JS % is remainder => +B dance
-      const wrapAxis = (v, B, c) => {
-        const h = B / 2;
-        return c - h + ((((v - c + h) % B) + B) % B);
-      };
+      // wrap v into [c-B/2, c+B/2)
+      const wrapAxis = (v, B, c) =>
+        c - B / 2 + THREE.MathUtils.euclideanModulo(v - c + B / 2, B);
       function snowStep(dt) {
         snowT += dt;
         const { pos, spd, ph, N } = snow,
