@@ -111,6 +111,10 @@
       .thk.show {
         opacity: 1;
       }
+      #thkSanta,
+      #thkGirls {
+        max-width: min(78vw, 340px);
+      }
       /* tiger's own trailing dots, straight down at its head */
       #thkTiger::before,
       #thkTiger::after {
@@ -182,11 +186,12 @@
     <div id="greet">С Рождеством, коротышки!</div>
     <!-- prettier-ignore -->
     <div id="thkDots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
-    <div id="thkGirls" class="thk">Я в шоке 🤯</div>
-    <div id="thkTiger" class="thk">Я тоже 🙀</div>
+    <!-- bubble text set by JS before show -->
+    <div id="thkGirls" class="thk"></div>
+    <div id="thkTiger" class="thk"></div>
     <!-- prettier-ignore -->
     <div id="thkSdots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
-    <div id="thkSanta" class="thk">А у меня жопа застряла</div>
+    <div id="thkSanta" class="thk"></div>
     <!-- prettier-ignore -->
     <div id="thkCdots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
     <div id="thkCroc" class="thk">
@@ -3773,6 +3778,7 @@
               );
           };
           return {
+            text: (v) => (cfg.el.textContent = v),
             show: () => {
               on = true;
               place();
@@ -3917,44 +3923,71 @@
         }
         const TOUR_SPEED = 6;
         const FORWARD = [Math.PI, -0.02, 60]; // neutral street-facing pose
+        const kidsOff = () => {
+          bubbles.girl.hide();
+          bubbles.tiger.hide();
+        };
+        // stop-hold aim builders: Santa butt / kids pair, dur per stop
+        const aimSanta = (dur) => () => ({
+          ...aimAt(...cast.point('santa', 'butt', [-0.2, -0.25, 0])),
+          fov: 25,
+          dur,
+        });
+        const aimKids = (dur) => () => ({
+          ...aimAt(
+            ...midOf('girlOlder', 'head', 'tiger', 'head', [
+              0.26, -0.36, 0.15,
+            ]),
+          ),
+          fov: fitFov(25, HGIRL),
+          dur,
+        });
         const STOPS = [
           {
             cruiseZ: STOP_Z,
-            ease: [
-              () => ({
-                ...aimAt(
-                  ...midOf('girlOlder', 'head', 'tiger', 'head', [
-                    0.26, -0.36, 0.15,
-                  ]),
-                ),
-                fov,
-                dur: 1.5,
-              }),
-              () => ({ yaw, pitch, fov: fitFov(25, HGIRL), dur: 1 }),
-            ],
-            hold: 7,
+            ease: [aimSanta(1)],
+            hold: 8,
             onShow: () => {
+              bubbles.santa.text('Кажется жопа застряла.');
+              bubbles.santa.show();
+            },
+            onHide: bubbles.santa.hide,
+          },
+          {
+            cruiseZ: STOP_Z,
+            ease: [aimKids(1.5)],
+            hold: 12,
+            onShow: () => {
+              bubbles.girl.text('Я в шоке 🤯');
+              bubbles.tiger.text('Я тоже 🙀');
               bubbles.girl.show();
               bubbles.tiger.show();
             },
-            onHide: () => {
-              bubbles.girl.hide();
-              bubbles.tiger.hide();
-            },
+            onHide: kidsOff,
           },
           {
-            // in position post-girls hold => straight to aim
             cruiseZ: STOP_Z,
-            ease: [
-              () => ({
-                ...aimAt(...cast.point('santa', 'butt', [-0.2, -0.25, 0])),
-                fov: 25,
-                dur: 1,
-              }),
-            ],
-            hold: 5,
-            onShow: bubbles.santa.show,
+            ease: [aimSanta(1)],
+            hold: 8,
+            onShow: () => {
+              bubbles.santa.text(
+                'Это потому что у кого-то слишком узкие решётки.',
+              );
+              bubbles.santa.show();
+            },
             onHide: bubbles.santa.hide,
+          },
+          {
+            cruiseZ: STOP_Z,
+            ease: [aimKids(1.2)],
+            hold: 12,
+            onShow: () => {
+              bubbles.girl.text('Это потому что кто-то слишком много ест! 🐰');
+              bubbles.tiger.text('Я б кусьнул 🥩');
+              bubbles.girl.show();
+              bubbles.tiger.show();
+            },
+            onHide: kidsOff,
             release: [...FORWARD, 1],
           },
           {
@@ -3966,7 +3999,7 @@
                 dur: 1.5,
               }),
             ],
-            hold: 7,
+            hold: 8,
             onShow: bubbles.croc.show,
             onHide: bubbles.croc.hide,
             release: [...FORWARD, 1.2],
@@ -4289,7 +4322,7 @@
         get tour() {
           return director.tour;
         },
-        // dev hook: jump to stop i (0-3), settled in hold pose
+        // dev hook: jump to stop i (0-5), settled in hold pose
         setTour: (i) => director.jump(i),
         // dev hook: cast anchor world pos [x,y,z]
         anchor: (n, k) => cast.anchor(n, k).toArray(),
