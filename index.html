@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
-    <title>C. 54 — La Peregrina (Nochebuena)</title>
+    <title>La Peregrina (Nochebuena)</title>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap"
@@ -174,6 +174,14 @@
         (document.getElementById('err').textContent += m + '\n');
       window.onerror = err;
       addEventListener('unhandledrejection', (e) => err(e.reason));
+      // resource/import load errors skip window.onerror; capture catches them
+      addEventListener(
+        'error',
+        (e) =>
+          e.target !== window &&
+          err('Не загрузилось: ' + (e.target.src || e.target.href || 'module')),
+        true,
+      );
     </script>
   </head>
   <body>
@@ -1046,11 +1054,11 @@
         arr.push(dummy.matrix.clone());
       }
       /* ground quad, face up */
-      function flatQuad(geo, mat, x, y, z, ro = 0) {
+      function flatQuad(geo, mat, x, y, z) {
         const p = new THREE.Mesh(geo, mat);
         p.rotation.x = -Math.PI / 2;
         p.position.set(x, y, z);
-        p.renderOrder = ro;
+        p.renderOrder = 3;
         addM(p);
       }
       // shared unit box, scaled per box() mesh
@@ -1065,8 +1073,8 @@
         addM(m);
         return m;
       }
-      // box with per-face uv in meters, tile m repeat
-      function boxUV(w, h, d, tile) {
+      // box with per-face uv in meters, 4 m tiles
+      function boxUV(w, h, d) {
         const g = new THREE.BoxGeometry(w, h, d);
         const uv = g.attributes.uv;
         // face order: px,nx (u:d v:h), py,ny (u:w v:d), pz,nz (u:w v:h)
@@ -1083,17 +1091,17 @@
             const k = f * 4 + i;
             uv.setXY(
               k,
-              (uv.getX(k) * dims[f][0]) / tile,
-              (uv.getY(k) * dims[f][1]) / tile,
+              (uv.getX(k) * dims[f][0]) / 4,
+              (uv.getY(k) * dims[f][1]) / 4,
             );
           }
         }
         uv.needsUpdate = true;
         return g;
       }
-      // boxUV + mesh, tile fixed 4
+      // boxUV + mesh
       function boxAt(w, h, d, mat, x, y, z) {
-        const m = new THREE.Mesh(boxUV(w, h, d, 4), mat);
+        const m = new THREE.Mesh(boxUV(w, h, d), mat);
         m.position.set(x, y, z);
         addM(m);
       }
@@ -1968,7 +1976,7 @@
           [178, 200, brickHallW],
           [204, 211, pinkHouseW],
           [226, 260, greenWallW],
-          [238, 244, stop],
+          [262, 268, stop],
           [268, 290, paleHallW],
           [358, 384, peregrinaW],
           [388, 412, silverHallW],
@@ -2079,7 +2087,7 @@
           addM(tr);
         }
         lampPos.push([z, side]);
-        flatQuad(decalGeo, M.decal, side * (HALF - 1), 0.06, z, 3);
+        flatQuad(decalGeo, M.decal, side * (HALF - 1), 0.06, z);
       }
       // wires along each side + cross spans
       function wireRun(pts) {
@@ -3660,6 +3668,8 @@
             depthWrite: false,
           });
           const pts = new THREE.Points(geo, mat);
+          // sparks fly out of the first-frame bounding sphere
+          pts.frustumCulled = false;
           scene.add(pts);
           fw.list.push({ pts, vel, t: 0, life: 2.2 });
         }
@@ -4170,7 +4180,8 @@
           pos[k + 1] -= spd[i] * dt;
           pos[k + 2] += 0.12 * Math.sin(snowT * 0.9 + ph[i] * 1.7) * dt;
           pos[k] = wrapAxis(pos[k], SNOW_B[0], c.x);
-          pos[k + 1] = wrapAxis(pos[k + 1], SNOW_B[1], c.y);
+          // y box lifted: below-street flakes stay hidden behind ground
+          pos[k + 1] = wrapAxis(pos[k + 1], SNOW_B[1], c.y + 6);
           pos[k + 2] = wrapAxis(pos[k + 2], SNOW_B[2], c.z);
         }
         snow.pts.geometry.attributes.position.needsUpdate = true;
