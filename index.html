@@ -47,10 +47,15 @@
         text-shadow: 0 1px 2px #000;
         max-width: 90vw;
       }
-      #modeBtn {
+      #ctlWrap {
         position: fixed;
         right: 14px;
         bottom: 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      #modeBtn {
         color: #cfd8e8;
         font:
           13px/1.5 system-ui,
@@ -64,6 +69,28 @@
       }
       #modeBtn:hover {
         background: rgba(32, 42, 68, 0.85);
+      }
+      #handHint {
+        /* gap = ~half button height */
+        margin-bottom: 18px;
+        font-size: 26px;
+        line-height: 1;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.5s;
+      }
+      #handHint.show {
+        opacity: 1;
+        animation: hand-bob 0.9s ease-in-out infinite;
+      }
+      @keyframes hand-bob {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        50% {
+          transform: translateY(-10px);
+        }
       }
       #greet {
         position: fixed;
@@ -190,7 +217,10 @@
       &nbsp;·&nbsp; ПКМ / 2 пальца — вращение &nbsp;·&nbsp; колесо / pinch —
       приближение
     </div>
-    <button id="modeBtn" type="button">Ручное управление</button>
+    <div id="ctlWrap">
+      <div id="handHint" aria-hidden="true">👇</div>
+      <button id="modeBtn" type="button">Ручное управление</button>
+    </div>
     <div id="greet">С Рождеством, коротышки!</div>
     <!-- prettier-ignore -->
     <div id="thkDots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
@@ -3865,7 +3895,8 @@
         // auto: guided walk; manual input ignored while on
         let auto = true;
         const hudEl = document.getElementById('hud'),
-          modeBtn = document.getElementById('modeBtn');
+          modeBtn = document.getElementById('modeBtn'),
+          handHintEl = document.getElementById('handHint');
         const greetEl = document.getElementById('greet');
         // aim targets = cast anchors + framing offsets
         const midOf = (n1, k1, n2, k2, o) => {
@@ -4021,7 +4052,10 @@
             ],
             hold: 3,
             onShow: fireworks.start,
-            onHide: () => greetEl.classList.add('show'),
+            onHide: () => {
+              greetEl.classList.add('show');
+              handHintEl.classList.add('show');
+            },
           },
         ];
         // tour state: stop idx, ease idx, stage
@@ -4084,6 +4118,7 @@
           enterStop();
           fireworks.stop();
           greetEl.classList.remove('show');
+          handHintEl.classList.remove('show');
           bubbles.hideAll();
           ptrs.clear();
           pinchD = 0;
@@ -4113,6 +4148,7 @@
             fireworks.stop();
             bubbles.hideAll();
             greetEl.classList.remove('show');
+            handHintEl.classList.remove('show');
             si = i;
             const s = STOPS[i];
             camera.position.set(0, 1.7, s.cruiseZ);
