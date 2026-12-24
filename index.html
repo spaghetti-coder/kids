@@ -142,29 +142,9 @@
       #thkGirls {
         max-width: min(78vw, 340px);
       }
-      /* tiger's own trailing dots, straight down at its head */
-      #thkTiger::before,
-      #thkTiger::after {
-        content: '';
-        position: absolute;
-        background: #fff;
-        border: 3px solid #1a1a1a;
-        border-radius: 50%;
-      }
-      #thkTiger::before {
-        width: 16px;
-        height: 16px;
-        left: 12%;
-        bottom: -23px;
-      }
-      #thkTiger::after {
-        width: 9px;
-        height: 9px;
-        left: 5%;
-        bottom: -37px;
-      }
-      /* girls'/santa's/croc's bubble: lead-in dot chains, JS-positioned */
+      /* thought bubbles: lead-in dot chains, JS-positioned */
       #thkDots,
+      #thkTdots,
       #thkSdots,
       #thkCdots {
         position: fixed;
@@ -175,6 +155,7 @@
         transition: opacity 0.3s;
       }
       #thkDots.show,
+      #thkTdots.show,
       #thkSdots.show,
       #thkCdots.show {
         opacity: 1;
@@ -226,6 +207,8 @@
     <div id="thkDots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
     <!-- bubble text set by JS before show -->
     <div id="thkGirls" class="thk"></div>
+    <!-- prettier-ignore -->
+    <div id="thkTdots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
     <div id="thkTiger" class="thk"></div>
     <!-- prettier-ignore -->
     <div id="thkSdots"><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i><i class="td"></i></div>
@@ -3766,6 +3749,8 @@
           thkT = document.getElementById('thkTiger');
         const thkD = document.getElementById('thkDots'),
           thkDs = [...thkD.children];
+        const thkTd = document.getElementById('thkTdots'),
+          thkTds = [...thkTd.children];
         const thkS = document.getElementById('thkSanta'),
           thkSd = document.getElementById('thkSdots');
         const thkSds = [...thkSd.children];
@@ -3869,8 +3854,11 @@
         });
         const tiger = makeBubble({
           el: thkT,
+          dotsEl: thkTd,
           anchor: () => cast.point('tiger', 'head', [-0.23, 0.43, 0]),
-          pad: 46,
+          chains: [
+            { from: () => cast.point('tiger', 'head'), side: 0, bow: 1, dots: thkTds },
+          ],
         });
         const santa = makeBubble({
           el: thkS,
